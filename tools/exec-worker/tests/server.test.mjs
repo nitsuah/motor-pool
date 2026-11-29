@@ -2,8 +2,12 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, rmSync, symlinkSync, existsSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { createExecWorker, resolveCwd } from '../server.mjs';
+import { join, dirname } from 'node:path';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { createExecWorker, resolveCwd, MIN_TOKEN_LENGTH } from '../server.mjs';
+
+const SERVER = join(dirname(fileURLToPath(import.meta.url)), '..', 'server.mjs');
 
 const TOKEN = 'a'.repeat(16) + 'shared-worker-token';
 const base = mkdtempSync(join(tmpdir(), 'exec-worker-'));
@@ -33,8 +37,12 @@ async function exec(body, token = TOKEN) {
 }
 
 test('refuses to start without a long enough token', () => {
+  assert.equal(MIN_TOKEN_LENGTH, 24);
   assert.throws(() => createExecWorker({ root, token: '' }));
   assert.throws(() => createExecWorker({ root, token: 'short' }));
+  assert.throws(() => createExecWorker({ root, token: 't'.repeat(MIN_TOKEN_LENGTH - 1) }), /at least 24/);
+  const atMin = createExecWorker({ root, token: 't'.repeat(MIN_TOKEN_LENGTH) });
+  assert.ok(atMin, 'a token of exactly MIN_TOKEN_LENGTH is accepted');
 });
 
 test('health needs no token', async () => {
@@ -58,13 +66,43 @@ test('runs a command in the workspace root', async () => {
   assert.equal(body.timedOut, false);
 });
 
-test('passes no worker environment to commands', async () => {
-  process.env.EXEC_WORKER_TOKEN = TOKEN;
+test('passes none of the worker process environment to commands', async () => {
+  // Start the real worker entry point as its own process, with its token and an
+  // unrelated secret in its environment, then read `env` from a command it runs.
+  const SECRET = 'dashboard-only-secret-value-0123456789';
+  const worker = spawn(process.execPath, [SERVER], {
+    env: {
+      ...process.env,
+      EXEC_WORKER_ROOT: root,
+      EXEC_WORKER_TOKEN: TOKEN,
+      EXEC_WORKER_PORT: '0',
+      EXEC_WORKER_HOST: '127.0.0.1',
+      DASHBOARD_ONLY_SECRET: SECRET,
+    },
+    stdio: ['ignore', 'pipe', 'inherit'],
+  });
   try {
-    const { body } = await exec({ command: 'env' });
-    assert.doesNotMatch(body.stdout, /EXEC_WORKER_TOKEN|shared-worker-token/);
+    const workerPort = await new Promise((resolve, reject) => {
+      let buf = '';
+      worker.stdout.on('data', (c) => {
+        buf += c;
+        const m = buf.match(/"eventType":"exec_worker_listening","port":(\d+)/);
+        if (m) resolve(Number(m[1]));
+      });
+      worker.once('exit', (code) => reject(new Error(`worker exited early (${code})`)));
+    });
+    const res = await fetch(`http://127.0.0.1:${workerPort}/exec`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${TOKEN}` },
+      body: JSON.stringify({ command: 'env' }),
+    });
+    const { stdout } = await res.json();
+    assert.match(stdout, /^PATH=/m, 'the command did run and print its environment');
+    assert.ok(!stdout.includes(SECRET), 'a secret in the worker env is not passed on');
+    assert.ok(!stdout.includes(TOKEN), 'the worker token is not passed on');
+    assert.doesNotMatch(stdout, /EXEC_WORKER_|DASHBOARD_ONLY_SECRET/);
   } finally {
-    delete process.env.EXEC_WORKER_TOKEN;
+    worker.kill('SIGKILL');
   }
 });
 
@@ -102,8 +140,15 @@ test('caps concurrent commands with 429', async () => {
     body: JSON.stringify({ command }),
   });
   try {
-    const first = send('sleep 1; echo first');
-    await new Promise((r) => setTimeout(r, 200)); // let the first command start
+    // The first command creates a marker as soon as it starts and then waits;
+    // the test waits for the marker, so the slot is known to be taken.
+    const started = join(root, 'CONCURRENCY_STARTED');
+    rmSync(started, { force: true });
+    const first = send('touch CONCURRENCY_STARTED; sleep 1; echo first');
+    for (let i = 0; !existsSync(started); i++) {
+      assert.ok(i < 500, 'first command started within 5 s');
+      await new Promise((r) => setTimeout(r, 10));
+    }
     const second = await send('echo second');
     assert.equal(second.status, 429);
     assert.equal((await second.json()).error, 'Too many commands running');
@@ -115,6 +160,7 @@ test('caps concurrent commands with 429', async () => {
     assert.equal((await third.json()).stdout.trim(), 'third');
   } finally {
     limited.close();
+    rmSync(join(root, 'CONCURRENCY_STARTED'), { force: true });
   }
 });
 

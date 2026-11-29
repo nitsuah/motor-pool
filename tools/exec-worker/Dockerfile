@@ -2,8 +2,10 @@
 # No npm dependencies; git is included because agents commonly run it.
 FROM node:26-alpine AS base
 RUN apk add --no-cache git \
-    # The worker only ever sees /workspace, so any repository there is trusted.
-    && git config --system --add safe.directory '*'
+    # Workspace files may belong to another uid (e.g. a bind-mounted host folder);
+    # trust only the workspace and repositories below it.
+    && git config --system --add safe.directory /workspace \
+    && git config --system --add safe.directory '/workspace/*'
 WORKDIR /app
 COPY server.mjs init.mjs ./
 

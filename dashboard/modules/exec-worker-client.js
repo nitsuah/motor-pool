@@ -48,13 +48,35 @@ const positiveInt = (v, fallback) => {
 export const execWorkerRequestTimeoutMs = (env = process.env) =>
   positiveInt(env.EXEC_TIMEOUT_MS, DEFAULT_TIMEOUT_MS) + TIMEOUT_MARGIN_MS;
 
+/** Output cap for one command (EXEC_MAX_OUTPUT_BYTES, default 1 MiB), shared with the worker. */
+export const execMaxOutputBytes = (env = process.env) =>
+  positiveInt(env.EXEC_MAX_OUTPUT_BYTES, DEFAULT_MAX_OUTPUT_BYTES);
+
+/**
+ * Result shape for a command run in this process (WORKSPACE_EXEC=1 without a
+ * worker), matching the worker path: execAsync kills on its timeout (SIGTERM)
+ * and reports ERR_CHILD_PROCESS_STDIO_MAXBUFFER past maxBuffer.
+ * Pass the resolved value, or the rejection error with failed=true.
+ */
+export function inProcessExecResult(value, failed = false) {
+  if (!failed) return { stdout: value.stdout.trim(), stderr: value.stderr.trim(), exitCode: 0, timedOut: false, truncated: false };
+  const truncated = value.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER';
+  return {
+    stdout: String(value.stdout || '').trim(),
+    stderr: String(value.stderr || value.message).trim(),
+    exitCode: Number.isInteger(value.code) ? value.code : 1,
+    timedOut: !truncated && value.killed === true && value.signal === 'SIGTERM',
+    truncated,
+  };
+}
+
 /**
  * Largest response accepted from the worker, derived from its output cap.
  * JSON escaping can grow output up to 6x (a control byte becomes a six-character
  * escape), so a legitimate response at the cap always fits.
  */
 export const execWorkerResponseLimit = (env = process.env) =>
-  positiveInt(env.EXEC_MAX_OUTPUT_BYTES, DEFAULT_MAX_OUTPUT_BYTES) * 6 + RESPONSE_OVERHEAD_BYTES;
+  execMaxOutputBytes(env) * 6 + RESPONSE_OVERHEAD_BYTES;
 
 async function readCapped(res, limit) {
   const reader = res.body?.getReader();

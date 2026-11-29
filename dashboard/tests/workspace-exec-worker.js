@@ -25,7 +25,7 @@ const tokenFile = join(base, 'token');
 mkdirSync(root, { recursive: true });
 writeFileSync(tokenFile, `${TOKEN}\n`);
 
-const KEYS = ['WORKSPACE_EXEC', 'WORKSPACE_EXEC_URL', 'EXEC_WORKER_TOKEN', 'EXEC_WORKER_TOKEN_FILE', 'WORKSPACE_EXEC_TOKEN', 'PUBLIC_DEMO_MODE', 'NODE_ENV'];
+const KEYS = ['EXEC_MAX_OUTPUT_BYTES', 'WORKSPACE_EXEC', 'WORKSPACE_EXEC_URL', 'EXEC_WORKER_TOKEN', 'EXEC_WORKER_TOKEN_FILE', 'WORKSPACE_EXEC_TOKEN', 'PUBLIC_DEMO_MODE', 'NODE_ENV'];
 const saved = Object.fromEntries(KEYS.map(k => [k, process.env[k]]));
 const reset = () => { for (const k of KEYS) delete process.env[k]; rmSync(marker, { force: true }); };
 
@@ -160,6 +160,7 @@ try {
   process.env.WORKSPACE_EXEC_URL = workerUrl;
   let out = await runBashViaAgent();
   assert.equal(out.stdout, 'from-worker');
+  assert.deepEqual(Object.keys(out).sort(), ['exitCode', 'stderr', 'stdout', 'timedOut', 'truncated'], 'same shape as the route');
   assert.equal(existsSync(marker), false);
   process.env.WORKSPACE_EXEC_URL = deadUrl;
   out = await runBashViaAgent();
@@ -216,6 +217,16 @@ try {
   assert.equal(r.body.timedOut, false);
   assert.equal(r.body.truncated, false);
   console.log('  ok in-process exec returns timedOut and truncated like the worker');
+
+  // In-process output is capped by the same EXEC_MAX_OUTPUT_BYTES as the worker.
+  process.env.EXEC_MAX_OUTPUT_BYTES = '1000';
+  r = await post('yes x | head -c 5000');
+  assert.equal(r.body.truncated, true, 'output past EXEC_MAX_OUTPUT_BYTES is truncated');
+  assert.ok(r.body.stdout.length <= 1000);
+  r = await post('yes x | head -c 800');
+  assert.equal(r.body.truncated, false, 'output under the cap is untouched');
+  delete process.env.EXEC_MAX_OUTPUT_BYTES;
+  console.log('  ok in-process exec caps output at EXEC_MAX_OUTPUT_BYTES');
 } finally {
   for (const k of KEYS) { if (saved[k] === undefined) delete process.env[k]; else process.env[k] = saved[k]; }
   server.close();

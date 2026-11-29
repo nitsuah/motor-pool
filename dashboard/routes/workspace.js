@@ -5,7 +5,7 @@ import { realpathSync, lstatSync, constants as fsConstants } from 'fs';
 import { exec, execFile } from 'child_process';
 import { promisify } from 'util';
 import { shellExecEnabled, authorizeExec, isOn, execViaWorker } from '../modules/exec-flag.js';
-import { runInExecWorker } from '../modules/exec-worker-client.js';
+import { runInExecWorker, execMaxOutputBytes, inProcessExecResult } from '../modules/exec-worker-client.js';
 import { openInside, mkdirInside, removeInside, renameInside, readdirInside, warnIfPinningOptOut } from '../modules/workspace-fs.js';
 
 const execAsync = promisify(exec);
@@ -285,20 +285,10 @@ export function createWorkspaceRouter(WORKSPACE_ROOT) {
       }
     }
     try {
-      const { stdout, stderr } = await execAsync(String(command), { cwd: WORKSPACE_ROOT, timeout: 30000, shell: true });
-      res.json({ stdout: stdout.trim(), stderr: stderr.trim(), exitCode: 0, timedOut: false, truncated: false });
+      const out = await execAsync(String(command), { cwd: WORKSPACE_ROOT, timeout: 30000, shell: true, maxBuffer: execMaxOutputBytes() });
+      res.json(inProcessExecResult(out));
     } catch (err) {
-      // Same response shape as the worker path: execAsync kills with SIGTERM on
-      // timeout and reports ERR_CHILD_PROCESS_STDIO_MAXBUFFER past maxBuffer.
-      const truncated = err.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER';
-      const timedOut = !truncated && err.killed === true && err.signal === 'SIGTERM';
-      res.json({
-        stdout: (err.stdout || '').trim(),
-        stderr: (err.stderr || err.message).trim(),
-        exitCode: Number.isInteger(err.code) ? err.code : 1,
-        timedOut,
-        truncated,
-      });
+      res.json(inProcessExecResult(err, true));
     }
   });
 

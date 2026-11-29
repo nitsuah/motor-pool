@@ -208,9 +208,10 @@ async function main() {
     maxOutputBytes: positiveInt(env.EXEC_MAX_OUTPUT_BYTES, 1024 * 1024),
     maxConcurrent: positiveInt(env.EXEC_MAX_CONCURRENT, 4),
   });
-  const port = positiveInt(env.EXEC_WORKER_PORT, 3300);
-  server.listen(port, '0.0.0.0', () => {
-    console.log(JSON.stringify({ level: 'info', eventType: 'exec_worker_listening', port, root }));
+  // EXEC_WORKER_PORT=0 picks a free port (tests); the log line reports the real one.
+  const port = env.EXEC_WORKER_PORT === '0' ? 0 : positiveInt(env.EXEC_WORKER_PORT, 3300);
+  server.listen(port, env.EXEC_WORKER_HOST || '0.0.0.0', () => {
+    console.log(JSON.stringify({ level: 'info', eventType: 'exec_worker_listening', port: server.address().port, root }));
   });
   const stop = () => server.close(() => process.exit(0));
   process.on('SIGTERM', stop);
