@@ -1,0 +1,8 @@
+{
+  "name": "exec-worker",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Runs motor-pool workspace shell commands in their own container",
+  "scripts": { "start": "node server.mjs", "test": "node --test tests/" }
+}

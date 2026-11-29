@@ -3,7 +3,8 @@ import { randomUUID } from 'crypto';
 import { lstatSync, realpathSync, constants as fsConstants } from 'fs';
 import { resolve as resolvePath, dirname, sep } from 'path';
 import { mcpRequest } from './mcp-helpers.js';
-import { shellExecEnabled } from './exec-flag.js';
+import { shellExecEnabled, execViaWorker } from './exec-flag.js';
+import { runInExecWorker } from './exec-worker-client.js';
 import { openInside, mkdirInside, readdirInside, warnIfPinningOptOut } from './workspace-fs.js';
 
 export const DEVELOPER_TOOLS = [
@@ -281,6 +282,15 @@ export function createAgentHelpers({ WORKSPACE_ROOT, execAsync, TOOL_SERVERS, TO
         const { command } = toolArgs;
         if (BASH_BLOCKLIST.some(p => String(command).includes(p))) {
           return JSON.stringify({ error: 'Command blocked by safety policy' });
+        }
+        if (execViaWorker()) {
+          // Runs in the exec-worker container; never falls back to this process.
+          try {
+            const r = await runInExecWorker(command);
+            return JSON.stringify({ stdout: r.stdout.trim(), stderr: r.stderr.trim(), exitCode: r.exitCode });
+          } catch (err) {
+            return JSON.stringify({ error: err.message });
+          }
         }
         try {
           const { stdout, stderr } = await execAsync(String(command), { cwd: WORKSPACE_ROOT, timeout: 30000, shell: true, env: agentShellEnv() });
