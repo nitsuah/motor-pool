@@ -286,9 +286,19 @@ export function createWorkspaceRouter(WORKSPACE_ROOT) {
     }
     try {
       const { stdout, stderr } = await execAsync(String(command), { cwd: WORKSPACE_ROOT, timeout: 30000, shell: true });
-      res.json({ stdout: stdout.trim(), stderr: stderr.trim(), exitCode: 0 });
+      res.json({ stdout: stdout.trim(), stderr: stderr.trim(), exitCode: 0, timedOut: false, truncated: false });
     } catch (err) {
-      res.json({ stdout: (err.stdout || '').trim(), stderr: (err.stderr || err.message).trim(), exitCode: err.code || 1 });
+      // Same response shape as the worker path: execAsync kills with SIGTERM on
+      // timeout and reports ERR_CHILD_PROCESS_STDIO_MAXBUFFER past maxBuffer.
+      const truncated = err.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER';
+      const timedOut = !truncated && err.killed === true && err.signal === 'SIGTERM';
+      res.json({
+        stdout: (err.stdout || '').trim(),
+        stderr: (err.stderr || err.message).trim(),
+        exitCode: Number.isInteger(err.code) ? err.code : 1,
+        timedOut,
+        truncated,
+      });
     }
   });
 

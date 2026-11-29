@@ -29,10 +29,34 @@ export class ExecWorkerError extends Error {
   }
 }
 
-// The worker caps command output (1 MiB by default); this bounds what we accept from it.
-const MAX_RESPONSE_BYTES = 4 * 1024 * 1024;
+// Same defaults as the worker (tools/exec-worker/server.mjs). Compose passes
+// EXEC_TIMEOUT_MS and EXEC_MAX_OUTPUT_BYTES to both containers, so the limits
+// here follow whatever the worker is configured with.
+const DEFAULT_TIMEOUT_MS = 30000;
+const DEFAULT_MAX_OUTPUT_BYTES = 1024 * 1024;
+// Time for the worker to kill the process tree and answer after its own timeout.
+const TIMEOUT_MARGIN_MS = 10000;
+// Room for the JSON envelope and the worker's notes on top of the output itself.
+const RESPONSE_OVERHEAD_BYTES = 64 * 1024;
 
-async function readCapped(res) {
+const positiveInt = (v, fallback) => {
+  const n = Math.floor(Number(v));
+  return Number.isFinite(n) && n > 0 ? n : fallback;
+};
+
+/** How long to wait for the worker: its command timeout plus a margin. */
+export const execWorkerRequestTimeoutMs = (env = process.env) =>
+  positiveInt(env.EXEC_TIMEOUT_MS, DEFAULT_TIMEOUT_MS) + TIMEOUT_MARGIN_MS;
+
+/**
+ * Largest response accepted from the worker, derived from its output cap.
+ * JSON escaping can grow output up to 6x (a control byte becomes a six-character
+ * escape), so a legitimate response at the cap always fits.
+ */
+export const execWorkerResponseLimit = (env = process.env) =>
+  positiveInt(env.EXEC_MAX_OUTPUT_BYTES, DEFAULT_MAX_OUTPUT_BYTES) * 6 + RESPONSE_OVERHEAD_BYTES;
+
+async function readCapped(res, limit) {
   const reader = res.body?.getReader();
   if (!reader) return '';
   const chunks = [];
@@ -41,7 +65,7 @@ async function readCapped(res) {
     const { done, value } = await reader.read();
     if (done) break;
     size += value.length;
-    if (size > MAX_RESPONSE_BYTES) {
+    if (size > limit) {
       await reader.cancel().catch(() => {});
       throw new ExecWorkerError('Exec worker response too large');
     }
@@ -55,7 +79,7 @@ async function readCapped(res) {
  * the worker reports it; rejects with ExecWorkerError when the worker cannot be
  * reached, refuses the request, or answers with something unexpected.
  */
-export async function runInExecWorker(command, { env = process.env, timeoutMs = 40000, fetchImpl = fetch } = {}) {
+export async function runInExecWorker(command, { env = process.env, timeoutMs = execWorkerRequestTimeoutMs(env), fetchImpl = fetch } = {}) {
   const url = execWorkerUrl(env);
   if (!url) throw new ExecWorkerError('Exec worker not configured', 503);
   const token = execWorkerToken(env);
@@ -69,12 +93,13 @@ export async function runInExecWorker(command, { env = process.env, timeoutMs = 
       signal: AbortSignal.timeout(timeoutMs),
       redirect: 'error',
     });
-  } catch {
+  } catch (err) {
+    if (err?.name === 'TimeoutError') throw new ExecWorkerError(`Exec worker did not answer within ${timeoutMs} ms`, 504);
     throw new ExecWorkerError('Exec worker unavailable');
   }
   let body;
   try {
-    body = JSON.parse(await readCapped(res));
+    body = JSON.parse(await readCapped(res, execWorkerResponseLimit(env)));
   } catch (err) {
     if (err instanceof ExecWorkerError) throw err;
     throw new ExecWorkerError('Exec worker sent an invalid response');

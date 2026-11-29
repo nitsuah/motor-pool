@@ -92,6 +92,32 @@ test('stays inside the workspace', async () => {
   assert.equal(resolveCwd(root, 'a\0b'), null);
 });
 
+test('caps concurrent commands with 429', async () => {
+  const limited = createExecWorker({ root, token: TOKEN, timeoutMs: 5000, maxConcurrent: 1 });
+  await new Promise((r) => limited.listen(0, '127.0.0.1', r));
+  const url = `http://127.0.0.1:${limited.address().port}/exec`;
+  const send = (command) => fetch(url, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', authorization: `Bearer ${TOKEN}` },
+    body: JSON.stringify({ command }),
+  });
+  try {
+    const first = send('sleep 1; echo first');
+    await new Promise((r) => setTimeout(r, 200)); // let the first command start
+    const second = await send('echo second');
+    assert.equal(second.status, 429);
+    assert.equal((await second.json()).error, 'Too many commands running');
+    const firstRes = await first;
+    assert.equal(firstRes.status, 200);
+    assert.equal((await firstRes.json()).stdout.trim(), 'first');
+    const third = await send('echo third');
+    assert.equal(third.status, 200, 'slot is released after the command finishes');
+    assert.equal((await third.json()).stdout.trim(), 'third');
+  } finally {
+    limited.close();
+  }
+});
+
 test('rejects bad requests', async () => {
   assert.equal((await exec({})).status, 400);
   assert.equal((await exec({ command: 'x'.repeat(17 * 1024) })).status, 413);

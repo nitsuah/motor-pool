@@ -15,7 +15,7 @@ import { promisify } from 'node:util';
 import { createWorkspaceRouter } from '../routes/workspace.js';
 import { createAgentHelpers } from '../modules/agent-tools.js';
 import { shellExecEnabled } from '../modules/exec-flag.js';
-import { runInExecWorker } from '../modules/exec-worker-client.js';
+import { runInExecWorker, execWorkerRequestTimeoutMs, execWorkerResponseLimit } from '../modules/exec-worker-client.js';
 
 const TOKEN = 'worker-shared-token-0123456789abcdef';
 const base = mkdtempSync(join(tmpdir(), 'ws-exec-worker-'));
@@ -167,19 +167,38 @@ try {
   assert.equal(existsSync(marker), false);
   console.log('  ok agent bash tool forwards to the worker and has no local fallback');
 
-  // Client guards: oversized responses are refused.
+  // Client limits follow the worker's configured limits.
+  assert.equal(execWorkerRequestTimeoutMs({}), 40000, 'default: worker 30 s + 10 s margin');
+  assert.equal(execWorkerRequestTimeoutMs({ EXEC_TIMEOUT_MS: '120000' }), 130000, 'tracks a raised EXEC_TIMEOUT_MS');
+  assert.equal(execWorkerResponseLimit({ EXEC_MAX_OUTPUT_BYTES: '1000' }), 6000 + 64 * 1024, 'derived from EXEC_MAX_OUTPUT_BYTES');
+  console.log('  ok request timeout and response limit derive from the worker limits');
+
+  // Oversized responses are refused; a response at the worker's cap is accepted.
+  let bigSize = 0;
   const big = http.createServer((req, res) => {
     req.resume();
     res.writeHead(200, { 'content-type': 'application/json' });
-    res.end(JSON.stringify({ stdout: 'x'.repeat(5 * 1024 * 1024) }));
+    res.end(JSON.stringify({ stdout: 'x'.repeat(bigSize), exitCode: 0 }));
   });
   await new Promise(res => big.listen(0, '127.0.0.1', res));
-  await assert.rejects(
-    runInExecWorker('echo', { env: { WORKSPACE_EXEC_URL: `http://127.0.0.1:${big.address().port}`, EXEC_WORKER_TOKEN: TOKEN } }),
-    /too large/,
-  );
+  const bigEnv = { WORKSPACE_EXEC_URL: `http://127.0.0.1:${big.address().port}`, EXEC_WORKER_TOKEN: TOKEN, EXEC_MAX_OUTPUT_BYTES: '1024' };
+  bigSize = 1024;
+  assert.equal((await runInExecWorker('echo', { env: bigEnv })).stdout.length, 1024, 'output at the cap is accepted');
+  bigSize = 200 * 1024;
+  await assert.rejects(runInExecWorker('echo', { env: bigEnv }), /too large/);
   big.close();
   console.log('  ok oversized worker responses are refused');
+
+  // A worker that outlives the request timeout is reported as a timeout, not as unreachable.
+  const slow = http.createServer((req) => { req.resume(); });
+  await new Promise(res => slow.listen(0, '127.0.0.1', res));
+  await assert.rejects(
+    runInExecWorker('echo', { env: { WORKSPACE_EXEC_URL: `http://127.0.0.1:${slow.address().port}`, EXEC_WORKER_TOKEN: TOKEN }, timeoutMs: 200 }),
+    (err) => err.status === 504 && /did not answer within 200 ms/.test(err.message),
+  );
+  slow.closeAllConnections();
+  slow.close();
+  console.log('  ok a slow worker is reported as a timeout (504)');
 
   // Without WORKSPACE_EXEC_URL the route keeps today's behaviour: off by default.
   reset();
@@ -187,6 +206,16 @@ try {
   assert.equal(r.status, 403);
   assert.equal(existsSync(marker), false);
   console.log('  ok without a worker URL exec stays off unless WORKSPACE_EXEC=1');
+
+  // In-process path returns the same response shape as the worker path.
+  process.env.WORKSPACE_EXEC = '1';
+  r = await post('echo local; exit 3');
+  assert.equal(r.status, 200);
+  assert.deepEqual(Object.keys(r.body).sort(), ['exitCode', 'stderr', 'stdout', 'timedOut', 'truncated']);
+  assert.equal(r.body.exitCode, 3);
+  assert.equal(r.body.timedOut, false);
+  assert.equal(r.body.truncated, false);
+  console.log('  ok in-process exec returns timedOut and truncated like the worker');
 } finally {
   for (const k of KEYS) { if (saved[k] === undefined) delete process.env[k]; else process.env[k] = saved[k]; }
   server.close();
