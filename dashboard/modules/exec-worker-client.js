@@ -117,7 +117,7 @@ export async function runInExecWorker(command, { env = process.env, timeoutMs = 
   if (!token) throw new ExecWorkerError('Exec worker token not available', 503);
   let res;
   try {
-    res = await fetchImpl(new URL('/exec', url), {
+    res = await fetchImpl(new URL('exec', String(url).endsWith('/') ? url : `${url}/`), { // keeps a path prefix in WORKSPACE_EXEC_URL
       method: 'POST',
       headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
       body: JSON.stringify({ command: String(command) }),

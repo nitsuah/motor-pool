@@ -6,7 +6,7 @@ import { join, dirname } from 'node:path';
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
-import { createExecWorker, resolveCwd, MIN_TOKEN_LENGTH } from '../server.mjs';
+import { createExecWorker, resolveCwd, loadToken, MIN_TOKEN_LENGTH } from '../server.mjs';
 
 const SERVER = join(dirname(fileURLToPath(import.meta.url)), '..', 'server.mjs');
 
@@ -176,4 +176,10 @@ test('caps concurrent commands with 429', async () => {
 test('rejects bad requests', async () => {
   assert.equal((await exec({})).status, 400);
   assert.equal((await exec({ command: 'x'.repeat(17 * 1024) })).status, 413);
+});
+
+test('an unreadable token file names the file, not a misleading "token too short"', () => {
+  assert.throws(() => loadToken({ EXEC_WORKER_TOKEN_FILE: join(tmpdir(), 'exec-worker-no-such-token') }), /cannot read EXEC_WORKER_TOKEN_FILE .*ENOENT/);
+  assert.equal(loadToken({ EXEC_WORKER_TOKEN: 'x'.repeat(30) }), 'x'.repeat(30));
+  assert.equal(loadToken({}), '');
 });

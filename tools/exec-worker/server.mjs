@@ -40,7 +40,10 @@ export function loadToken(env = process.env) {
   if (direct) return direct;
   const file = String(env.EXEC_WORKER_TOKEN_FILE ?? '').trim();
   if (!file) return '';
-  try { return readFileSync(file, 'utf8').trim(); } catch { return ''; }
+  try { return readFileSync(file, 'utf8').trim(); } catch (err) {
+    // Name the real cause: otherwise this surfaces as a misleading "token too short".
+    throw new Error(`cannot read EXEC_WORKER_TOKEN_FILE ${file}: ${err.code || err.message}`);
+  }
 }
 
 const positiveInt = (v, fallback) => {
