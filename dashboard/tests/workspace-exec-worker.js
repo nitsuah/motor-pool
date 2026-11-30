@@ -180,7 +180,10 @@ try {
 
   // Agent bash tool takes the same path.
   process.env.WORKSPACE_EXEC_URL = workerUrl;
+  const beforeAgent = received.length;
   out = await runBashViaAgent();
+  assert.equal(received.length, beforeAgent + 1, 'the agent call reached the worker');
+  assert.equal(received.at(-1).body.command, 'touch LOCAL_MARKER.txt', 'the worker got the agent\'s own command');
   assert.equal(out.stdout, 'from-worker');
   assert.deepEqual(Object.keys(out).sort(), ['exitCode', 'stderr', 'stdout', 'timedOut', 'truncated'], 'same shape as the route');
   assert.equal(existsSync(marker), false);
