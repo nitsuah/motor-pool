@@ -40,3 +40,24 @@ services:
       - type: bind
         source: ${WORKSPACE_PATH:?WORKSPACE_PATH must be set in .env}
         target: /workspace
+
+  # Workspace shell commands run in the exec-worker sidecar, so it gets the
+  # same host folder. exec-init leaves its ownership alone (no chown of host files).
+  exec-init:
+    environment:
+      - WORKSPACE_CHOWN=0
+    volumes:
+      - type: bind
+        source: ${WORKSPACE_PATH:?WORKSPACE_PATH must be set in .env}
+        target: /workspace
+
+  exec-worker:
+    environment:
+      - GIT_AUTHOR_NAME=${GIT_AUTHOR_NAME:-motor-pool}
+      - GIT_AUTHOR_EMAIL=${GIT_AUTHOR_EMAIL:-agent@board.local}
+      - GIT_COMMITTER_NAME=${GIT_COMMITTER_NAME:-motor-pool}
+      - GIT_COMMITTER_EMAIL=${GIT_COMMITTER_EMAIL:-agent@board.local}
+    volumes:
+      - type: bind
+        source: ${WORKSPACE_PATH:?WORKSPACE_PATH must be set in .env}
+        target: /workspace

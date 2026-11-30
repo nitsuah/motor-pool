@@ -56,6 +56,8 @@ jobs:
         # dashboard/package.json) — same fail-fast-on-test-failure behavior as plain
         # test:unit, plus the lcov report the next step uploads.
         run: docker compose --env-file .env -f config/docker-compose.yml --profile test run --build --rm test npm run test:coverage
+      - name: Run exec-worker tests
+        run: docker compose --env-file .env -f config/docker-compose.yml --profile test run --build --rm exec-worker-test
       - name: Run SSRF regression tests
         run: docker compose --env-file .env -f config/docker-compose.yml --profile test run --rm test npm run test:ssrf
       - name: Upload coverage report

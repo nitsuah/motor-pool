@@ -3,7 +3,8 @@ import { randomUUID } from 'crypto';
 import { lstatSync, realpathSync, constants as fsConstants } from 'fs';
 import { resolve as resolvePath, dirname, sep } from 'path';
 import { mcpRequest } from './mcp-helpers.js';
-import { shellExecEnabled } from './exec-flag.js';
+import { shellExecEnabled, execViaWorker } from './exec-flag.js';
+import { runInExecWorker, execMaxOutputBytes, execTimeoutMs, inProcessExecResult } from './exec-worker-client.js';
 import { openInside, mkdirInside, readdirInside, warnIfPinningOptOut } from './workspace-fs.js';
 
 export const DEVELOPER_TOOLS = [
@@ -282,11 +283,20 @@ export function createAgentHelpers({ WORKSPACE_ROOT, execAsync, TOOL_SERVERS, TO
         if (BASH_BLOCKLIST.some(p => String(command).includes(p))) {
           return JSON.stringify({ error: 'Command blocked by safety policy' });
         }
+        if (execViaWorker()) {
+          // Runs in the exec-worker container; never falls back to this process.
+          try {
+            const r = await runInExecWorker(command);
+            return JSON.stringify({ stdout: r.stdout.trim(), stderr: r.stderr.trim(), exitCode: r.exitCode, timedOut: r.timedOut, truncated: r.truncated });
+          } catch (err) {
+            return JSON.stringify({ error: err.message });
+          }
+        }
         try {
-          const { stdout, stderr } = await execAsync(String(command), { cwd: WORKSPACE_ROOT, timeout: 30000, shell: true, env: agentShellEnv() });
-          return JSON.stringify({ stdout: stdout.trim(), stderr: stderr.trim(), exitCode: 0 });
+          const out = await execAsync(String(command), { cwd: WORKSPACE_ROOT, timeout: execTimeoutMs(), shell: true, env: agentShellEnv(), maxBuffer: execMaxOutputBytes() });
+          return JSON.stringify(inProcessExecResult(out));
         } catch (err) {
-          return JSON.stringify({ stdout: (err.stdout || '').trim(), stderr: (err.stderr || err.message).trim(), exitCode: err.code || 1 });
+          return JSON.stringify(inProcessExecResult(err, true));
         }
       }
 

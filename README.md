@@ -414,7 +414,21 @@ selects an unpinned best-effort check; it is ignored under `NODE_ENV=production`
 non-loopback `HOST`. Under the opt-out, a read, write, delete, mkdir or rename can reach or change files outside the workspace during a directory swap, and a delete, mkdir or rename can already have taken effect when the request fails, and a directory swapped and restored during a listing is not detected; it is for local development only.
 
 Shell execution (the `/workspace/exec` route and the agent `bash` tool) is off by
-default. Set `WORKSPACE_EXEC=1` in `.env` to enable it.
+default. Set `WORKSPACE_EXEC=1` in `.env` to enable it. Under Compose, enabled
+commands run in the `exec-worker` sidecar container, not in the dashboard. Compose
+starts it with the stack; it is non-root, has a read-only root filesystem, mounts only
+the workspace, has no published port or outbound network, and gets a shared token
+that the one-shot `exec-init` service generates on first `up` — nothing else to
+configure by hand. Each command has a timeout and an output cap. Public demo mode
+always keeps shell execution off.
+
+| Variable | Default (Compose) | Purpose |
+|---|---|---|
+| `WORKSPACE_EXEC` | unset | `1`/`true` enables shell exec; anything else (or unset) leaves it off |
+| `WORKSPACE_EXEC_URL` | `http://exec-worker:3300` | Where enabled commands run (the exec-worker); never enables exec by itself. Unset runs them in the dashboard |
+| `EXEC_WORKER_TOKEN_FILE` | `/run/exec-token/token` | Shared dashboard/worker token, written by `exec-init` (or set `EXEC_WORKER_TOKEN`) |
+| `EXEC_TIMEOUT_MS` | `30000` | Per-command timeout in the worker |
+| `EXEC_MAX_OUTPUT_BYTES` | `1048576` | Combined stdout+stderr cap in the worker; the command is killed past it |
 
 - `GET /api/workspace/status` — Workspace mount status and git repo info
 - `GET /api/workspace/ls` — List a workspace directory

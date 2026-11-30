@@ -4,7 +4,8 @@ import { resolve as resolvePath, relative as relativePath, dirname, basename, se
 import { realpathSync, lstatSync, constants as fsConstants } from 'fs';
 import { exec, execFile } from 'child_process';
 import { promisify } from 'util';
-import { shellExecEnabled, authorizeExec, isOn } from '../modules/exec-flag.js';
+import { shellExecEnabled, authorizeExec, isOn, execViaWorker } from '../modules/exec-flag.js';
+import { runInExecWorker, execMaxOutputBytes, execTimeoutMs, inProcessExecResult } from '../modules/exec-worker-client.js';
 import { openInside, mkdirInside, removeInside, renameInside, readdirInside, warnIfPinningOptOut } from '../modules/workspace-fs.js';
 
 const execAsync = promisify(exec);
@@ -267,17 +268,27 @@ export function createWorkspaceRouter(WORKSPACE_ROOT) {
     }
     const auth = authorizeExec(req);
     if (!auth.ok) return res.status(auth.status).json({ error: auth.error });
-    if (!WORKSPACE_ROOT) return res.status(503).json({ error: 'Workspace not configured' });
+    const viaWorker = execViaWorker();
+    if (!viaWorker && !WORKSPACE_ROOT) return res.status(503).json({ error: 'Workspace not configured' });
     const { command } = req.body || {};
     if (!command) return res.status(400).json({ error: 'command is required' });
     if (BASH_BLOCKLIST.some(p => String(command).includes(p))) {
       return res.status(403).json({ error: 'Command blocked by safety policy' });
     }
+    if (viaWorker) {
+      // Runs in the exec-worker container; never falls back to this process.
+      try {
+        const r = await runInExecWorker(command);
+        return res.json({ stdout: r.stdout.trim(), stderr: r.stderr.trim(), exitCode: r.exitCode, timedOut: r.timedOut, truncated: r.truncated });
+      } catch (err) {
+        return res.status(err.status || 502).json({ error: err.message });
+      }
+    }
     try {
-      const { stdout, stderr } = await execAsync(String(command), { cwd: WORKSPACE_ROOT, timeout: 30000, shell: true });
-      res.json({ stdout: stdout.trim(), stderr: stderr.trim(), exitCode: 0 });
+      const out = await execAsync(String(command), { cwd: WORKSPACE_ROOT, timeout: execTimeoutMs(), shell: true, maxBuffer: execMaxOutputBytes() });
+      res.json(inProcessExecResult(out));
     } catch (err) {
-      res.json({ stdout: (err.stdout || '').trim(), stderr: (err.stderr || err.message).trim(), exitCode: err.code || 1 });
+      res.json(inProcessExecResult(err, true));
     }
   });
 
