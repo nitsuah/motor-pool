@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-- Tests: direct unit coverage for the in-process event bus (event defaults, filtering, subscriber isolation, channel publishing and caps).
+- **Event bus unit tests** — `dashboard/tests/event-bus-unit.js` covers emit/get/subscribe/publish, channel caps, and history limits.
 
 - CI: nightly journeys use the shared kit revision that runs tests and issue filing in separate jobs (nitsuah/.github#466).
 
