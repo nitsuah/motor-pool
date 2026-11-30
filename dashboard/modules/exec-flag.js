@@ -3,12 +3,10 @@ import { timingSafeEqual, createHash } from 'node:crypto';
 export const isOn = (v) => ['1', 'true', 'yes', 'on'].includes(String(v ?? '').trim().toLowerCase());
 
 /**
- * Switch for workspace shell execution: the `/workspace/exec` route and the
- * agent `bash` tool. Always off in public demo mode (PUBLIC_DEMO_MODE).
- * Otherwise a non-empty WORKSPACE_EXEC decides: `1`/`true` turns it on and any
- * other value (`0`, `false`, ...) turns it off. Left unset, it is on only when
- * WORKSPACE_EXEC_URL names an exec-worker sidecar, so commands never run in
- * this process unless WORKSPACE_EXEC is set explicitly.
+ * Opt-in switch for workspace shell execution: the `/workspace/exec` route and
+ * the agent `bash` tool. Off unless WORKSPACE_EXEC is `1` or `true`, and always
+ * off in public demo mode (PUBLIC_DEMO_MODE). WORKSPACE_EXEC_URL only chooses
+ * where enabled commands run (the exec-worker sidecar); it never enables them.
  * The parsing is deliberately asymmetric: PUBLIC_DEMO_MODE only ever turns
  * execution off, so it accepts any common truthy spelling, while
  * WORKSPACE_EXEC turns on shell access and accepts only `1` or `true`.
@@ -16,9 +14,7 @@ export const isOn = (v) => ['1', 'true', 'yes', 'on'].includes(String(v ?? '').t
  */
 export function shellExecEnabled(env = process.env) {
   if (isOn(env.PUBLIC_DEMO_MODE)) return false;
-  const flag = String(env.WORKSPACE_EXEC ?? '').trim().toLowerCase();
-  if (flag) return ['1', 'true'].includes(flag);
-  return String(env.WORKSPACE_EXEC_URL ?? '').trim() !== '';
+  return ['1', 'true'].includes(String(env.WORKSPACE_EXEC ?? '').trim().toLowerCase());
 }
 
 /** True when shell commands go to the exec-worker sidecar instead of running here. */

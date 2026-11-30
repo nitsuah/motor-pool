@@ -46,7 +46,13 @@ const positiveInt = (v, fallback) => {
 
 /** How long to wait for the worker: its command timeout plus a margin. */
 export const execWorkerRequestTimeoutMs = (env = process.env) =>
-  positiveInt(env.EXEC_TIMEOUT_MS, DEFAULT_TIMEOUT_MS) + TIMEOUT_MARGIN_MS;
+  execTimeoutMs(env) + TIMEOUT_MARGIN_MS;
+
+/** Per-command timeout (EXEC_TIMEOUT_MS, default 30 s), shared with the worker. */
+export const execTimeoutMs = (env = process.env) => positiveInt(env.EXEC_TIMEOUT_MS, DEFAULT_TIMEOUT_MS);
+
+/** Exit code reported for a command killed on its timeout (as the worker and timeout(1) do). */
+export const TIMEOUT_EXIT_CODE = 124;
 
 /** Output cap for one command (EXEC_MAX_OUTPUT_BYTES, default 1 MiB), shared with the worker. */
 export const execMaxOutputBytes = (env = process.env) =>
@@ -61,11 +67,14 @@ export const execMaxOutputBytes = (env = process.env) =>
 export function inProcessExecResult(value, failed = false) {
   if (!failed) return { stdout: value.stdout.trim(), stderr: value.stderr.trim(), exitCode: 0, timedOut: false, truncated: false };
   const truncated = value.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER';
+  const timedOut = !truncated && value.killed === true && value.signal === 'SIGTERM';
+  let exitCode = Number.isInteger(value.code) ? value.code : 1;
+  if (timedOut) exitCode = TIMEOUT_EXIT_CODE;
   return {
     stdout: String(value.stdout || '').trim(),
     stderr: String(value.stderr || value.message).trim(),
-    exitCode: Number.isInteger(value.code) ? value.code : 1,
-    timedOut: !truncated && value.killed === true && value.signal === 'SIGTERM',
+    exitCode,
+    timedOut,
     truncated,
   };
 }

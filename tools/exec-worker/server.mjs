@@ -72,7 +72,7 @@ function killGroup(child) {
 }
 
 /** Runs one command. Never rejects; failures come back as a non-zero exitCode. */
-export function runCommand(command, { cwd, timeoutMs, maxOutputBytes, shell = '/bin/sh' }) {
+export function runCommand(command, { cwd, timeoutMs, maxOutputBytes, shell = '/bin/sh', onStart }) {
   return new Promise((done) => {
     const started = Date.now();
     const out = { stdout: [], stderr: [] };
@@ -104,6 +104,7 @@ export function runCommand(command, { cwd, timeoutMs, maxOutputBytes, shell = '/
       out[stream].push(chunk);
       bytes += chunk.length;
     };
+    child.once('spawn', () => onStart?.(child.pid));
     child.stdout.on('data', onData('stdout'));
     child.stderr.on('data', onData('stderr'));
     const timer = setTimeout(() => { timedOut = true; killGroup(child); }, timeoutMs);
@@ -152,9 +153,10 @@ function readBody(req, limit) {
 
 /**
  * Builds the worker's HTTP server (not yet listening).
- * options: root, token, timeoutMs, maxOutputBytes, maxConcurrent, shell
+ * options: root, token, timeoutMs, maxOutputBytes, maxConcurrent, shell,
+ * onCommandStart (called with the pid once a command's process has spawned).
  */
-export function createExecWorker({ root, token, timeoutMs = 30000, maxOutputBytes = 1024 * 1024, maxConcurrent = 4, shell } = {}) {
+export function createExecWorker({ root, token, timeoutMs = 30000, maxOutputBytes = 1024 * 1024, maxConcurrent = 4, shell, onCommandStart } = {}) {
   if (!root) throw new Error('root is required');
   if (!token || String(token).length < MIN_TOKEN_LENGTH) {
     throw new Error(`a shared token of at least ${MIN_TOKEN_LENGTH} characters is required`);
@@ -189,7 +191,7 @@ export function createExecWorker({ root, token, timeoutMs = 30000, maxOutputByte
 
     running++;
     try {
-      const result = await runCommand(command, { cwd, timeoutMs, maxOutputBytes, shell });
+      const result = await runCommand(command, { cwd, timeoutMs, maxOutputBytes, shell, onStart: onCommandStart });
       sendJson(res, 200, result);
     } finally {
       running--;

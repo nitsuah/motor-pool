@@ -4,6 +4,7 @@ import { mkdtempSync, mkdirSync, rmSync, symlinkSync, existsSync, realpathSync }
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { spawn } from 'node:child_process';
+import { createServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { createExecWorker, resolveCwd, MIN_TOKEN_LENGTH } from '../server.mjs';
 
@@ -26,6 +27,18 @@ before(async () => {
   port = server.address().port;
 });
 after(() => { server.close(); rmSync(base, { recursive: true, force: true }); });
+
+// A port that was free a moment ago: bind to 0, read it, release it.
+function freePort() {
+  return new Promise((resolve, reject) => {
+    const probe = createServer();
+    probe.once('error', reject);
+    probe.listen(0, '127.0.0.1', () => {
+      const { port: p } = probe.address();
+      probe.close(() => resolve(p));
+    });
+  });
+}
 
 async function exec(body, token = TOKEN) {
   const res = await fetch(`http://127.0.0.1:${port}/exec`, {
@@ -70,27 +83,27 @@ test('passes none of the worker process environment to commands', async () => {
   // Start the real worker entry point as its own process, with its token and an
   // unrelated secret in its environment, then read `env` from a command it runs.
   const SECRET = 'dashboard-only-secret-value-0123456789';
+  const workerPort = await freePort();
   const worker = spawn(process.execPath, [SERVER], {
     env: {
       ...process.env,
       EXEC_WORKER_ROOT: root,
       EXEC_WORKER_TOKEN: TOKEN,
-      EXEC_WORKER_PORT: '0',
+      EXEC_WORKER_PORT: String(workerPort),
       EXEC_WORKER_HOST: '127.0.0.1',
       DASHBOARD_ONLY_SECRET: SECRET,
     },
-    stdio: ['ignore', 'pipe', 'inherit'],
+    stdio: ['ignore', 'ignore', 'inherit'],
   });
   try {
-    const workerPort = await new Promise((resolve, reject) => {
-      let buf = '';
-      worker.stdout.on('data', (c) => {
-        buf += c;
-        const m = buf.match(/"eventType":"exec_worker_listening","port":(\d+)/);
-        if (m) resolve(Number(m[1]));
-      });
-      worker.once('exit', (code) => reject(new Error(`worker exited early (${code})`)));
-    });
+    // Ready when /health answers (no dependence on the log format).
+    let ready = false;
+    for (let i = 0; i < 200 && !ready; i++) {
+      if (worker.exitCode !== null) throw new Error(`worker exited early (${worker.exitCode})`);
+      ready = await fetch(`http://127.0.0.1:${workerPort}/health`).then((r) => r.ok, () => false);
+      if (!ready) await new Promise((r) => setTimeout(r, 50));
+    }
+    assert.ok(ready, 'worker became ready');
     const res = await fetch(`http://127.0.0.1:${workerPort}/exec`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', authorization: `Bearer ${TOKEN}` },
@@ -124,14 +137,18 @@ test('enforces the output cap', async () => {
 test('stays inside the workspace', async () => {
   assert.equal((await exec({ command: 'pwd', cwd: '../outside' })).status, 400);
   assert.equal((await exec({ command: 'pwd', cwd: 'escape' })).status, 400, 'symlink out of the root');
-  assert.equal((await exec({ command: 'pwd', cwd: '/etc' })).status, 400, 'absolute paths are taken as workspace-relative');
+  assert.equal((await exec({ command: 'pwd', cwd: '/etc' })).status, 400, 'a leading slash is stripped, so /etc means <root>/etc, which does not exist');
   const sub = await exec({ command: 'pwd', cwd: 'sub' });
   assert.equal(sub.body.stdout.trim(), realpathSync(join(root, 'sub')));
   assert.equal(resolveCwd(root, 'a\0b'), null);
 });
 
 test('caps concurrent commands with 429', async () => {
-  const limited = createExecWorker({ root, token: TOKEN, timeoutMs: 5000, maxConcurrent: 1 });
+  // The worker reports when the first command's process has spawned, so the
+  // test knows the only slot is taken without timing assumptions.
+  let markStarted;
+  const firstStarted = new Promise((r) => { markStarted = r; });
+  const limited = createExecWorker({ root, token: TOKEN, timeoutMs: 5000, maxConcurrent: 1, onCommandStart: () => markStarted() });
   await new Promise((r) => limited.listen(0, '127.0.0.1', r));
   const url = `http://127.0.0.1:${limited.address().port}/exec`;
   const send = (command) => fetch(url, {
@@ -140,15 +157,8 @@ test('caps concurrent commands with 429', async () => {
     body: JSON.stringify({ command }),
   });
   try {
-    // The first command creates a marker as soon as it starts and then waits;
-    // the test waits for the marker, so the slot is known to be taken.
-    const started = join(root, 'CONCURRENCY_STARTED');
-    rmSync(started, { force: true });
-    const first = send('touch CONCURRENCY_STARTED; sleep 1; echo first');
-    for (let i = 0; !existsSync(started); i++) {
-      assert.ok(i < 500, 'first command started within 5 s');
-      await new Promise((r) => setTimeout(r, 10));
-    }
+    const first = send('sleep 1; echo first');
+    await firstStarted;
     const second = await send('echo second');
     assert.equal(second.status, 429);
     assert.equal((await second.json()).error, 'Too many commands running');
@@ -160,7 +170,6 @@ test('caps concurrent commands with 429', async () => {
     assert.equal((await third.json()).stdout.trim(), 'third');
   } finally {
     limited.close();
-    rmSync(join(root, 'CONCURRENCY_STARTED'), { force: true });
   }
 });
 

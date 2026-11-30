@@ -4,7 +4,7 @@ import { lstatSync, realpathSync, constants as fsConstants } from 'fs';
 import { resolve as resolvePath, dirname, sep } from 'path';
 import { mcpRequest } from './mcp-helpers.js';
 import { shellExecEnabled, execViaWorker } from './exec-flag.js';
-import { runInExecWorker, execMaxOutputBytes, inProcessExecResult } from './exec-worker-client.js';
+import { runInExecWorker, execMaxOutputBytes, execTimeoutMs, inProcessExecResult } from './exec-worker-client.js';
 import { openInside, mkdirInside, readdirInside, warnIfPinningOptOut } from './workspace-fs.js';
 
 export const DEVELOPER_TOOLS = [
@@ -293,7 +293,7 @@ export function createAgentHelpers({ WORKSPACE_ROOT, execAsync, TOOL_SERVERS, TO
           }
         }
         try {
-          const out = await execAsync(String(command), { cwd: WORKSPACE_ROOT, timeout: 30000, shell: true, env: agentShellEnv(), maxBuffer: execMaxOutputBytes() });
+          const out = await execAsync(String(command), { cwd: WORKSPACE_ROOT, timeout: execTimeoutMs(), shell: true, env: agentShellEnv(), maxBuffer: execMaxOutputBytes() });
           return JSON.stringify(inProcessExecResult(out));
         } catch (err) {
           return JSON.stringify(inProcessExecResult(err, true));

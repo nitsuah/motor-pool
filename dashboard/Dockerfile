@@ -12,7 +12,8 @@ ARG INSTALL_DOCKER_CLI=false
 RUN apt-get update && apt-get install -y --no-install-recommends git && rm -rf /var/lib/apt/lists/*
 # The sandbox workspace is owned by the exec-worker's uid (compose exec-init),
 # so git here (root) must be told that /workspace is trusted.
-RUN git config --system --add safe.directory /workspace     && git config --system --add safe.directory '/workspace/*'
+RUN git config --system --add safe.directory /workspace \
+    && git config --system --add safe.directory '/workspace/*'
 RUN if [ "$INSTALL_DOCKER_CLI" = "true" ]; then \
       apt-get update \
       && (apt-get install -y --no-install-recommends docker.io docker-compose-plugin ca-certificates \

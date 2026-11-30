@@ -1,7 +1,9 @@
 /**
- * With WORKSPACE_EXEC_URL set, the /workspace/exec route and the agent bash tool
- * forward commands to the exec-worker sidecar with the shared token, and never
- * fall back to running them in this process when the worker is unreachable.
+ * WORKSPACE_EXEC_URL only chooses where enabled commands run: exec stays off
+ * unless WORKSPACE_EXEC=1, and demo mode always blocks it. When enabled with a
+ * worker URL, the /workspace/exec route and the agent bash tool forward commands
+ * to the exec-worker sidecar with the shared token, and never fall back to
+ * running them in this process when the worker is unreachable.
  * A marker file shows whether anything ran locally.
  */
 import assert from 'node:assert/strict';
@@ -25,7 +27,7 @@ const tokenFile = join(base, 'token');
 mkdirSync(root, { recursive: true });
 writeFileSync(tokenFile, `${TOKEN}\n`);
 
-const KEYS = ['EXEC_MAX_OUTPUT_BYTES', 'WORKSPACE_EXEC', 'WORKSPACE_EXEC_URL', 'EXEC_WORKER_TOKEN', 'EXEC_WORKER_TOKEN_FILE', 'WORKSPACE_EXEC_TOKEN', 'PUBLIC_DEMO_MODE', 'NODE_ENV'];
+const KEYS = ['EXEC_TIMEOUT_MS', 'EXEC_MAX_OUTPUT_BYTES', 'WORKSPACE_EXEC', 'WORKSPACE_EXEC_URL', 'EXEC_WORKER_TOKEN', 'EXEC_WORKER_TOKEN_FILE', 'WORKSPACE_EXEC_TOKEN', 'PUBLIC_DEMO_MODE', 'NODE_ENV'];
 const saved = Object.fromEntries(KEYS.map(k => [k, process.env[k]]));
 const reset = () => { for (const k of KEYS) delete process.env[k]; rmSync(marker, { force: true }); };
 
@@ -101,18 +103,39 @@ try {
   console.log('Workspace exec worker forwarding tests');
   reset();
 
-  // Flag: the worker URL turns exec on unless WORKSPACE_EXEC says otherwise.
+  // Flag: the worker URL never enables exec on its own.
   assert.equal(shellExecEnabled({}), false, 'off with neither setting');
-  assert.equal(shellExecEnabled({ WORKSPACE_EXEC_URL: workerUrl }), true, 'on with a worker URL');
-  assert.equal(shellExecEnabled({ WORKSPACE_EXEC_URL: workerUrl, WORKSPACE_EXEC: '0' }), false, 'explicit 0 turns it off');
-  assert.equal(shellExecEnabled({ WORKSPACE_EXEC_URL: workerUrl, WORKSPACE_EXEC: 'false' }), false, 'explicit false turns it off');
-  assert.equal(shellExecEnabled({ WORKSPACE_EXEC_URL: workerUrl, PUBLIC_DEMO_MODE: '1' }), false, 'demo mode wins');
-  console.log('  ok WORKSPACE_EXEC_URL enables exec; WORKSPACE_EXEC=0 and demo mode turn it off');
+  assert.equal(shellExecEnabled({ WORKSPACE_EXEC_URL: workerUrl }), false, 'a worker URL alone does not enable exec');
+  assert.equal(shellExecEnabled({ WORKSPACE_EXEC_URL: workerUrl, WORKSPACE_EXEC: '0' }), false, 'explicit 0 keeps it off');
+  assert.equal(shellExecEnabled({ WORKSPACE_EXEC_URL: workerUrl, WORKSPACE_EXEC: '1' }), true, 'WORKSPACE_EXEC=1 enables it');
+  assert.equal(shellExecEnabled({ WORKSPACE_EXEC_URL: workerUrl, WORKSPACE_EXEC: '1', PUBLIC_DEMO_MODE: '1' }), false, 'demo mode wins');
 
-  // Route forwards with the token from the token file.
+  // Same through both entry points: with the URL set, nothing reaches the worker
+  // unless WORKSPACE_EXEC=1, and demo mode blocks it even then.
   process.env.WORKSPACE_EXEC_URL = workerUrl;
   process.env.EXEC_WORKER_TOKEN_FILE = tokenFile;
+  const seen = received.length;
   let r = await post('touch LOCAL_MARKER.txt');
+  assert.equal(r.status, 403, 'URL set, WORKSPACE_EXEC unset: refused');
+  assert.match(r.body.error, /WORKSPACE_EXEC=1/);
+  let out = await runBashViaAgent();
+  assert.match(out.error || '', /not in the active tool list|disabled/, 'agent bash refused while exec is off');
+  process.env.WORKSPACE_EXEC = '0';
+  assert.equal((await post('touch LOCAL_MARKER.txt')).status, 403, 'URL set, WORKSPACE_EXEC=0: refused');
+  process.env.WORKSPACE_EXEC = '1';
+  process.env.PUBLIC_DEMO_MODE = 'true';
+  r = await post('touch LOCAL_MARKER.txt');
+  assert.equal(r.status, 403, 'URL set, demo mode: refused');
+  assert.match(r.body.error, /public demo mode/);
+  out = await runBashViaAgent();
+  assert.match(out.error || '', /not in the active tool list|disabled/, 'agent bash refused in demo mode');
+  delete process.env.PUBLIC_DEMO_MODE;
+  assert.equal(received.length, seen, 'no request reached the worker');
+  assert.equal(existsSync(marker), false);
+  console.log('  ok the worker URL never enables exec; WORKSPACE_EXEC=1 is required and demo mode blocks it');
+
+  // Enabled: the route forwards with the token from the token file.
+  r = await post('touch LOCAL_MARKER.txt');
   assert.equal(r.status, 200);
   assert.equal(r.body.stdout, 'from-worker');
   assert.equal(r.body.exitCode, 0);
@@ -147,8 +170,7 @@ try {
   process.env.EXEC_WORKER_TOKEN_FILE = tokenFile;
   console.log('  ok missing worker token is refused');
 
-  // Unreachable worker: 502 and no local fallback, even with WORKSPACE_EXEC=1.
-  process.env.WORKSPACE_EXEC = '1';
+  // Unreachable worker: 502 and no local fallback.
   process.env.WORKSPACE_EXEC_URL = deadUrl;
   r = await post('touch LOCAL_MARKER.txt');
   assert.equal(r.status, 502);
@@ -158,7 +180,7 @@ try {
 
   // Agent bash tool takes the same path.
   process.env.WORKSPACE_EXEC_URL = workerUrl;
-  let out = await runBashViaAgent();
+  out = await runBashViaAgent();
   assert.equal(out.stdout, 'from-worker');
   assert.deepEqual(Object.keys(out).sort(), ['exitCode', 'stderr', 'stdout', 'timedOut', 'truncated'], 'same shape as the route');
   assert.equal(existsSync(marker), false);
@@ -227,6 +249,14 @@ try {
   assert.equal(r.body.truncated, false, 'output under the cap is untouched');
   delete process.env.EXEC_MAX_OUTPUT_BYTES;
   console.log('  ok in-process exec caps output at EXEC_MAX_OUTPUT_BYTES');
+
+  // In-process timeout follows EXEC_TIMEOUT_MS and reports 124, like the worker.
+  process.env.EXEC_TIMEOUT_MS = '300';
+  r = await post('sleep 5');
+  assert.equal(r.body.timedOut, true);
+  assert.equal(r.body.exitCode, 124);
+  delete process.env.EXEC_TIMEOUT_MS;
+  console.log('  ok in-process exec times out at EXEC_TIMEOUT_MS with exit code 124');
 } finally {
   for (const k of KEYS) { if (saved[k] === undefined) delete process.env[k]; else process.env[k] = saved[k]; }
   server.close();

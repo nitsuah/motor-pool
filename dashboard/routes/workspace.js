@@ -5,7 +5,7 @@ import { realpathSync, lstatSync, constants as fsConstants } from 'fs';
 import { exec, execFile } from 'child_process';
 import { promisify } from 'util';
 import { shellExecEnabled, authorizeExec, isOn, execViaWorker } from '../modules/exec-flag.js';
-import { runInExecWorker, execMaxOutputBytes, inProcessExecResult } from '../modules/exec-worker-client.js';
+import { runInExecWorker, execMaxOutputBytes, execTimeoutMs, inProcessExecResult } from '../modules/exec-worker-client.js';
 import { openInside, mkdirInside, removeInside, renameInside, readdirInside, warnIfPinningOptOut } from '../modules/workspace-fs.js';
 
 const execAsync = promisify(exec);
@@ -285,7 +285,7 @@ export function createWorkspaceRouter(WORKSPACE_ROOT) {
       }
     }
     try {
-      const out = await execAsync(String(command), { cwd: WORKSPACE_ROOT, timeout: 30000, shell: true, maxBuffer: execMaxOutputBytes() });
+      const out = await execAsync(String(command), { cwd: WORKSPACE_ROOT, timeout: execTimeoutMs(), shell: true, maxBuffer: execMaxOutputBytes() });
       res.json(inProcessExecResult(out));
     } catch (err) {
       res.json(inProcessExecResult(err, true));
