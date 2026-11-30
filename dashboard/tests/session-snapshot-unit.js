@@ -8,7 +8,13 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 
 const dir = mkdtempSync(join(tmpdir(), 'snap-unit-'));
+const originalSnapshotPath = process.env.SESSION_SNAPSHOT_PATH;
 process.env.SESSION_SNAPSHOT_PATH = join(dir, 'nested', 'snap.json');
+process.on('exit', () => {
+  if (originalSnapshotPath === undefined) delete process.env.SESSION_SNAPSHOT_PATH;
+  else process.env.SESSION_SNAPSHOT_PATH = originalSnapshotPath;
+  rmSync(dir, { recursive: true, force: true });
+});
 
 const { initSessionSnapshot, flushSessionSnapshot } = await import('../modules/session-snapshot.js');
 
@@ -48,7 +54,9 @@ const snapshotData = {
 };
 writeFileSync(process.env.SESSION_SNAPSHOT_PATH, JSON.stringify(snapshotData), 'utf8');
 
+const restoreStartedAt = Date.now();
 initSessionSnapshot(map2, log);
+const restoreFinishedAt = Date.now();
 assert.equal(map2.size, 2, 'map has 2 sessions (a and c, b ended)');
 assert.ok(map2.has('a'), 'session a restored');
 assert.ok(map2.has('c'), 'session c restored');
@@ -62,11 +70,15 @@ assert.strictEqual(a.lastActivity.getTime(), new Date('2026-01-02T00:00:00.000Z'
 assert.ok(a.messages[0].timestamp instanceof Date, 'a.messages[0].timestamp is Date');
 assert.strictEqual(a.messages[0].timestamp.toISOString(), '2026-01-01T01:00:00.000Z', 'a.messages[0].timestamp has correct ISO value');
 assert.ok(a.messages[1].timestamp instanceof Date, 'a.messages[1].timestamp is Date');
+assert.ok(a.messages[1].timestamp.getTime() >= restoreStartedAt && a.messages[1].timestamp.getTime() <= restoreFinishedAt, 'missing message timestamp defaults to restore time');
 
 const c = map2.get('c');
 assert.ok(c.createdAt instanceof Date, 'c.createdAt is Date');
+assert.ok(c.createdAt.getTime() >= restoreStartedAt && c.createdAt.getTime() <= restoreFinishedAt, 'missing createdAt defaults to restore time');
 assert.ok(c.updatedAt instanceof Date, 'c.updatedAt is Date');
+assert.ok(c.updatedAt.getTime() >= restoreStartedAt && c.updatedAt.getTime() <= restoreFinishedAt, 'missing updatedAt defaults to restore time');
 assert.ok(c.lastActivity instanceof Date, 'c.lastActivity is Date');
+assert.strictEqual(c.lastActivity.getTime(), c.updatedAt.getTime(), 'missing lastActivity defaults to updatedAt');
 
 const lastLog = logs[logs.length - 1];
 assert.deepEqual(lastLog, ['info', 'session_snapshot_restored', { restored: 2 }], 'last log is session_snapshot_restored with restored=2');
