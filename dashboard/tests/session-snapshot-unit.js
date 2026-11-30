@@ -2,7 +2,7 @@
  * Unit tests for session-snapshot module.
  * Verifies initSessionSnapshot and flushSessionSnapshot behavior with various scenarios.
  */
-import assert from 'assert';
+import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, writeFileSync, readFileSync, existsSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
