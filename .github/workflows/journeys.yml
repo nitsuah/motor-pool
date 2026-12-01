@@ -31,13 +31,13 @@ jobs:
     permissions:
       contents: read
       issues: read
-    uses: nitsuah/.github/.github/workflows/journeys.yml@cb4f4917fdcda7682fba4d17bf2b82513cbeb084 # main (nitsuah/.github#466)
+    uses: nitsuah/.github/.github/workflows/journeys.yml@726c4d62ed58d3c98737cebf569395a0fbb19176 # main (nitsuah/.github#472)
     with:
       # Keep in step with @playwright/test in package.json.
       image: mcr.microsoft.com/playwright:v1.65.1-jammy
       command: npm run test:journeys
       features: promo/spots.json
-      kit-ref: cb4f4917fdcda7682fba4d17bf2b82513cbeb084 # same commit as the workflow ref above; bump both together
+      kit-ref: 726c4d62ed58d3c98737cebf569395a0fbb19176 # same commit as the workflow ref above; bump both together
       repro: |
         docker run --rm -v "$PWD:/w" -w /w -e CI=true mcr.microsoft.com/playwright:v1.65.1-jammy \
           sh -c "npm ci && npm run test:journeys"
@@ -49,13 +49,13 @@ jobs:
     permissions:
       contents: write # bot/journeys branch only
       issues: write
-    uses: nitsuah/.github/.github/workflows/journeys.yml@cb4f4917fdcda7682fba4d17bf2b82513cbeb084 # main (nitsuah/.github#466)
+    uses: nitsuah/.github/.github/workflows/journeys.yml@726c4d62ed58d3c98737cebf569395a0fbb19176 # main (nitsuah/.github#472)
     with:
       # Keep in step with @playwright/test in package.json.
       image: mcr.microsoft.com/playwright:v1.65.1-jammy
       command: npm run test:journeys
       features: promo/spots.json
-      kit-ref: cb4f4917fdcda7682fba4d17bf2b82513cbeb084 # same commit as the workflow ref above; bump both together
+      kit-ref: 726c4d62ed58d3c98737cebf569395a0fbb19176 # same commit as the workflow ref above; bump both together
       repro: |
         docker run --rm -v "$PWD:/w" -w /w -e CI=true mcr.microsoft.com/playwright:v1.65.1-jammy \
           sh -c "npm ci && npm run test:journeys"
