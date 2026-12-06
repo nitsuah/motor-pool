@@ -1,5 +1,5 @@
 # Bugs
 
-> Generated from open `bot:journey` / `bot:review` issues in [nitsuah/motor-pool](https://github.com/nitsuah/motor-pool/issues). Don’t edit this file by hand: fix or close the issue. Updated 2026-12-05 by [the nightly journey run](https://github.com/nitsuah/motor-pool/actions/runs/47494146884).
+> Generated from open `bot:journey` / `bot:review` issues in [nitsuah/motor-pool](https://github.com/nitsuah/motor-pool/issues). Don’t edit this file by hand: fix or close the issue. Updated 2026-12-06 by [the nightly journey run](https://github.com/nitsuah/motor-pool/actions/runs/47622954372).
 
 No open bot issues. 🎉
