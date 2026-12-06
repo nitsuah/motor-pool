@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- CI: add PR and weekly full-history Semgrep/Gitleaks scans through the pinned shared security workflow.
+
 - CI: nightly journeys pin moved to nitsuah/.github#472: if the report upload fails, no issues are filed or closed.
 
 - **Event bus unit tests** — `dashboard/tests/event-bus-unit.js` covers emit/get/subscribe/publish, channel caps, and history limits.
