@@ -155,21 +155,32 @@ export const TOOL_SERVERS = {
   },
 };
 
-export function loadModelManifest(path = process.env.MODEL_MANIFEST_PATH || new URL('../../config/model-manifest.json', import.meta.url)) {
-  try {
-    const filePath = path instanceof URL ? fileURLToPath(path) : path;
-    const content = readFileSync(filePath, 'utf-8');
-    return JSON.parse(content);
-  } catch {
-    return null;
+// The dashboard image has /app/config (dashboard/config); Compose mounts the repo's
+// config/model-manifest.json there. A plain checkout reads the repo-root copy.
+const MODEL_MANIFEST_CANDIDATES = [
+  new URL('../config/model-manifest.json', import.meta.url),
+  new URL('../../config/model-manifest.json', import.meta.url),
+];
+
+export function loadModelManifest(path = process.env.MODEL_MANIFEST_PATH) {
+  const candidates = path ? [path] : MODEL_MANIFEST_CANDIDATES;
+  for (const candidate of candidates) {
+    try {
+      const filePath = candidate instanceof URL ? fileURLToPath(candidate) : candidate;
+      return JSON.parse(readFileSync(filePath, 'utf-8'));
+    } catch {
+      // try the next location
+    }
   }
+  return null;
 }
 
+// No manifest (or no enabled array) means no filter. A valid enabled list is
+// authoritative: an empty list or one with no matching models returns [].
 export function filterModelsByManifest(models, manifest) {
-  if (!manifest || !Array.isArray(manifest.enabled) || manifest.enabled.length === 0) {
+  if (!manifest || !Array.isArray(manifest.enabled)) {
     return models;
   }
   const enabled = new Set(manifest.enabled);
-  const filtered = models.filter(m => enabled.has(m.name) || enabled.has(m.model));
-  return filtered.length > 0 ? filtered : models;
+  return models.filter(m => enabled.has(m.name) || enabled.has(m.model));
 }

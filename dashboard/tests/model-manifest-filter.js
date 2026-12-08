@@ -2,6 +2,9 @@
  * GET /models honours config/model-manifest.json's enabled list (#313).
  */
 import assert from 'node:assert/strict';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { loadModelManifest, filterModelsByManifest } from '../modules/llm-config.js';
 
 assert.equal(loadModelManifest('/nonexistent.json'), null);
@@ -13,15 +16,17 @@ const models = [
 ];
 
 assert.deepEqual(filterModelsByManifest(models, null), models);
-assert.deepEqual(filterModelsByManifest(models, { enabled: [] }), models);
+assert.deepEqual(filterModelsByManifest(models, { enabled: [] }), []);
+assert.deepEqual(filterModelsByManifest(models, { default: 'x' }), models);
 assert.deepEqual(
   filterModelsByManifest(models, { enabled: ['llama3.1:8b-instruct-q4_K_M'] }).map(m => m.name),
   ['llama3.1:8b-instruct-q4_K_M'],
 );
 assert.deepEqual(filterModelsByManifest(models, { enabled: ['mistral'] }).map(m => m.name), ['mistral:7b']);
-assert.deepEqual(filterModelsByManifest(models, { enabled: ['nope'] }), models);
+assert.deepEqual(filterModelsByManifest(models, { enabled: ['nope'] }), []);
 
-const manifest = loadModelManifest();
-assert.ok(manifest && Array.isArray(manifest.enabled), 'repo config/model-manifest.json loads');
+const tmp = join(mkdtempSync(join(tmpdir(), 'mp-manifest-')), 'model-manifest.json');
+writeFileSync(tmp, JSON.stringify({ enabled: ['mistral:7b'] }));
+assert.deepEqual(loadModelManifest(tmp), { enabled: ['mistral:7b'] });
 
 console.log('model-manifest-filter: ok');
