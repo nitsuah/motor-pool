@@ -1,6 +1,7 @@
 import express from 'express';
 import axios from 'axios';
 import { existsSync } from 'fs';
+import { loadModelManifest, filterModelsByManifest } from '../modules/llm-config.js';
 
 export function createModelsRouter({
   LLM_CONFIG, resolvePrimaryLlmUrl, PRIMARY_LLM_URL_CANDIDATES,
@@ -83,6 +84,7 @@ export function createModelsRouter({
         }
       }));
       models.push(...endpointModels.flat());
+      models.splice(0, models.length, ...filterModelsByManifest(models, loadModelManifest()));
 
       if (models.length === 0) {
         for (const [key, config] of Object.entries(LLM_CONFIG)) {

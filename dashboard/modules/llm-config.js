@@ -1,5 +1,8 @@
 import dotenv from 'dotenv';
 import { loadEndpoints } from './endpoint-store.js';
+import { readFileSync } from 'fs';
+import { fileURLToPath } from 'url';
+import { dirname, join } from 'path';
 dotenv.config();
 
 export function isTruthyEnv(value) {
@@ -152,3 +155,22 @@ export const TOOL_SERVERS = {
     ports: '3201:3201',
   },
 };
+
+export function loadModelManifest(path = process.env.MODEL_MANIFEST_PATH || new URL('../../config/model-manifest.json', import.meta.url)) {
+  try {
+    const filePath = path instanceof URL ? fileURLToPath(path) : path;
+    const content = readFileSync(filePath, 'utf-8');
+    return JSON.parse(content);
+  } catch {
+    return null;
+  }
+}
+
+export function filterModelsByManifest(models, manifest) {
+  if (!manifest || !Array.isArray(manifest.enabled) || manifest.enabled.length === 0) {
+    return models;
+  }
+  const enabled = new Set(manifest.enabled);
+  const filtered = models.filter(m => enabled.has(m.name) || enabled.has(m.model));
+  return filtered.length > 0 ? filtered : models;
+}
