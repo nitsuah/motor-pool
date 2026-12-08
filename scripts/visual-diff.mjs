@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-/* eslint-disable prettier/prettier */
 import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
