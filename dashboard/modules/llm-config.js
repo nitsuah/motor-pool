@@ -162,8 +162,11 @@ const MODEL_MANIFEST_CANDIDATES = [
   new URL('../../config/model-manifest.json', import.meta.url),
 ];
 
-export function loadModelManifest(path = process.env.MODEL_MANIFEST_PATH) {
-  const candidates = path ? [path] : MODEL_MANIFEST_CANDIDATES;
+// An explicit path is tried alone (deterministic fixtures). Otherwise MODEL_MANIFEST_PATH
+// is tried first, then the default locations, so a bad override doesn't disable filtering.
+export function loadModelManifest(path) {
+  const envPath = process.env.MODEL_MANIFEST_PATH;
+  const candidates = path ? [path] : [...(envPath ? [envPath] : []), ...MODEL_MANIFEST_CANDIDATES];
   for (const candidate of candidates) {
     try {
       const filePath = candidate instanceof URL ? fileURLToPath(candidate) : candidate;

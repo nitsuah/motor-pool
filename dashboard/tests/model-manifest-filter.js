@@ -29,4 +29,9 @@ const tmp = join(mkdtempSync(join(tmpdir(), 'mp-manifest-')), 'model-manifest.js
 writeFileSync(tmp, JSON.stringify({ enabled: ['mistral:7b'] }));
 assert.deepEqual(loadModelManifest(tmp), { enabled: ['mistral:7b'] });
 
+// MODEL_MANIFEST_PATH is honoured when no explicit path is passed.
+process.env.MODEL_MANIFEST_PATH = tmp;
+assert.deepEqual(loadModelManifest(), { enabled: ['mistral:7b'] });
+delete process.env.MODEL_MANIFEST_PATH;
+
 console.log('model-manifest-filter: ok');

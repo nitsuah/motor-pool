@@ -84,7 +84,8 @@ export function createModelsRouter({
         }
       }));
       models.push(...endpointModels.flat());
-      models.splice(0, models.length, ...filterModelsByManifest(models, loadModelManifest()));
+      const manifest = loadModelManifest();
+      models.splice(0, models.length, ...filterModelsByManifest(models, manifest));
 
       if (models.length === 0) {
         for (const [key, config] of Object.entries(LLM_CONFIG)) {
@@ -104,12 +105,18 @@ export function createModelsRouter({
         size: 'unknown',
       }];
 
-      res.json({ success: true, models: fallbackModels, endpoints: PUBLIC_DEMO_MODE ? ['primary'] : Object.keys(LLM_CONFIG), demoMode: PUBLIC_DEMO_MODE });
+      // The manifest also governs the LLM_CONFIG and demo fallbacks (#313). If nothing
+      // enabled survives, offer the manifest's enabled default on the primary endpoint.
+      let responseModels = filterModelsByManifest(fallbackModels, manifest);
+      if (responseModels.length === 0 && manifest?.default && manifest.enabled?.includes(manifest.default)) {
+        responseModels = [{ ...fallbackModels[0], id: 'primary', endpoint: LLM_CONFIG.primary.name, endpointUrl: LLM_CONFIG.primary.url, backendType: LLM_CONFIG.primary.backendType, type: LLM_CONFIG.primary.type, name: manifest.default, model: manifest.default }];
+      }
+      res.json({ success: true, models: responseModels, endpoints: PUBLIC_DEMO_MODE ? ['primary'] : Object.keys(LLM_CONFIG), demoMode: PUBLIC_DEMO_MODE });
     } catch (error) {
       logStructured('error', 'models_fetch_failed', { error: error.message });
       const fallback = Object.entries(LLM_CONFIG).map(([key, c]) => ({ id: key, endpoint: c.name, endpointUrl: c.url, backendType: c.backendType, type: c.type, name: c.defaultModel, model: c.defaultModel, size: 'unknown' }));
       const filteredFallback = PUBLIC_DEMO_MODE ? fallback.filter((m) => m.id === 'primary') : fallback;
-      res.json({ success: true, models: filteredFallback, endpoints: PUBLIC_DEMO_MODE ? ['primary'] : Object.keys(LLM_CONFIG), demoMode: PUBLIC_DEMO_MODE });
+      res.json({ success: true, models: filterModelsByManifest(filteredFallback, loadModelManifest()), endpoints: PUBLIC_DEMO_MODE ? ['primary'] : Object.keys(LLM_CONFIG), demoMode: PUBLIC_DEMO_MODE });
     }
   });
 
