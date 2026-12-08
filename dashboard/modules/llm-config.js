@@ -1,5 +1,7 @@
 import dotenv from 'dotenv';
 import { loadEndpoints } from './endpoint-store.js';
+import { readFileSync } from 'fs';
+import { fileURLToPath } from 'url';
 dotenv.config();
 
 export function isTruthyEnv(value) {
@@ -152,3 +154,36 @@ export const TOOL_SERVERS = {
     ports: '3201:3201',
   },
 };
+
+// The dashboard image has /app/config (dashboard/config); Compose mounts the repo's
+// config/model-manifest.json there. A plain checkout reads the repo-root copy.
+const MODEL_MANIFEST_CANDIDATES = [
+  new URL('../config/model-manifest.json', import.meta.url),
+  new URL('../../config/model-manifest.json', import.meta.url),
+];
+
+// An explicit path is tried alone (deterministic fixtures). Otherwise MODEL_MANIFEST_PATH
+// is tried first, then the default locations, so a bad override doesn't disable filtering.
+export function loadModelManifest(path) {
+  const envPath = process.env.MODEL_MANIFEST_PATH;
+  const candidates = path ? [path] : [...(envPath ? [envPath] : []), ...MODEL_MANIFEST_CANDIDATES];
+  for (const candidate of candidates) {
+    try {
+      const filePath = candidate instanceof URL ? fileURLToPath(candidate) : candidate;
+      return JSON.parse(readFileSync(filePath, 'utf-8'));
+    } catch {
+      // try the next location
+    }
+  }
+  return null;
+}
+
+// No manifest (or no enabled array) means no filter. A valid enabled list is
+// authoritative: an empty list or one with no matching models returns [].
+export function filterModelsByManifest(models, manifest) {
+  if (!manifest || !Array.isArray(manifest.enabled)) {
+    return models;
+  }
+  const enabled = new Set(manifest.enabled);
+  return models.filter(m => enabled.has(m.name) || enabled.has(m.model));
+}

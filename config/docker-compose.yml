@@ -362,6 +362,8 @@ services:
       # Active session snapshots (including messages) survive container recreation.
       - agent_session_data:/app/data
       - exec_token:/run/exec-token:ro
+      # GET /models filters by this manifest (#313); the image only has dashboard/config.
+      - ./model-manifest.json:/app/config/model-manifest.json:ro
     # Docker socket access is intentionally not mounted by default.
     # Add it only in a trusted dev override/profile when Docker control is explicitly needed.
     # Healthcheck is inherited from dashboard/Dockerfile.
