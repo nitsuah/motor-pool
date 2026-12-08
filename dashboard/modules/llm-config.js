@@ -2,7 +2,6 @@ import dotenv from 'dotenv';
 import { loadEndpoints } from './endpoint-store.js';
 import { readFileSync } from 'fs';
 import { fileURLToPath } from 'url';
-import { dirname, join } from 'path';
 dotenv.config();
 
 export function isTruthyEnv(value) {
