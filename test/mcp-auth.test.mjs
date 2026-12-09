@@ -66,7 +66,8 @@ describe('tool server compose wiring', () => {
   });
   it('keeps unless-stopped so both tool servers come back after a daemon restart', () => {
     for (const name of ['tool-content-gen', 'tool-website']) {
-      assert.match(raw, new RegExp('container_name: ' + name + '\n(?:    #[^\n]*\n)*    restart: unless-stopped'));
+      // Handle both LF and CRLF line endings
+      assert.match(raw, new RegExp('container_name: ' + name + '\r?\n(?:    #[^\r\n]*\r?\n)*    restart: unless-stopped'));
     }
   });
   it('idles instead of exiting when the token is missing, so the restart policy cannot crash-loop', () => {
