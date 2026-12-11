@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Pages: pin the showcase `expand.js` script to an immutable commit with a subresource integrity hash.
 - Refactor, no behavior change (#312): `dashboard/server.js` is now wiring only, with its logic in `dashboard/modules/server/`; `LiminalDashboard.jsx` keeps the React component, with graph layout, physics, theme and the three.js scene in `components/liminal/`. New characterization tests `server-characterization.js` and `liminal-characterization.js`.
 
 - CI: run Semgrep against PRs and the current tree on a weekly schedule; run Gitleaks on PRs and scan full Git history weekly via the pinned shared workflow.
