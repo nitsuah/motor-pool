@@ -10,43 +10,10 @@
 import express from 'express';
 import { saveEndpoints } from '../modules/endpoint-store.js';
 import { isBuiltinEndpointKey } from '../modules/llm-config.js';
+import { resolveEndpointTarget, fetchPinned } from '../modules/endpoint-guard.js';
 
 const RESERVED_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 const VALID_API_STYLES = new Set(['openai', 'ollama', 'anthropic', 'gemini']);
-
-// Cloud metadata and link-local targets are never valid model endpoints.
-// Loopback and private LAN hosts stay allowed: local runtimes live there.
-const BLOCKED_HOSTNAMES = new Set(['metadata.google.internal', 'metadata', 'instance-data']);
-
-function isBlockedAddress(host) {
-  let h = host.toLowerCase().replace(/^\[|\]$/g, '');
-  if (BLOCKED_HOSTNAMES.has(h)) return true;
-  // IPv4-mapped IPv6 (the URL parser renders ::ffff:a.b.c.d as ::ffff:hhhh:hhhh)
-  const mapped = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(h);
-  if (mapped) {
-    const hi = parseInt(mapped[1], 16);
-    const lo = parseInt(mapped[2], 16);
-    h = `${hi >> 8}.${hi & 255}.${lo >> 8}.${lo & 255}`;
-  }
-  const v4 = /^(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(h);
-  if (v4) {
-    const [a, b] = [Number(v4[1]), Number(v4[2])];
-    // 100.100.100.200 is Alibaba Cloud metadata; the rest of 100.64/10 (CGNAT,
-    // Tailscale) can host local runtimes, so only that one address is blocked.
-    return a === 0 || (a === 169 && b === 254) || h === '100.100.100.200';
-  }
-  // fe80::/10 link-local, :: unspecified, fd00:ec2::254 (AWS IMDS)
-  return h === '::' || /^fe[89ab][0-9a-f]:/.test(h) || h.startsWith('fd00:ec2:');
-}
-
-function validateUrl(url) {
-  let parsed;
-  try { parsed = new URL(url); } catch { return 'Invalid URL'; }
-  if (!['http:', 'https:'].includes(parsed.protocol)) return 'URL must use http or https';
-  if (parsed.username || parsed.password) return 'URL must not contain embedded credentials';
-  if (isBlockedAddress(parsed.hostname)) return 'URL host is not allowed';
-  return null;
-}
 
 function persistCustomEndpoints(LLM_CONFIG) {
   const custom = Object.entries(LLM_CONFIG)
@@ -55,7 +22,7 @@ function persistCustomEndpoints(LLM_CONFIG) {
   saveEndpoints(custom);
 }
 
-export function createEndpointsRouter({ LLM_CONFIG, logStructured, requireEndpointWrite = (_req, res) => res.status(503).json({ success: false, error: 'Endpoint authorization unavailable' }) }) {
+export function createEndpointsRouter({ LLM_CONFIG, logStructured, guardOptions, requireEndpointWrite = (_req, res) => res.status(503).json({ success: false, error: 'Endpoint authorization unavailable' }) }) {
   const router = express.Router();
 
   router.get('/config/endpoints', (req, res) => {
@@ -71,7 +38,7 @@ export function createEndpointsRouter({ LLM_CONFIG, logStructured, requireEndpoi
     res.json({ success: true, endpoints: list });
   });
 
-  router.post('/config/endpoints', requireEndpointWrite, express.json(), (req, res) => {
+  router.post('/config/endpoints', requireEndpointWrite, express.json(), async (req, res) => {
     const { key, name, url, apiStyle, defaultModel, apiKey } = req.body || {};
     if (!key || !url) {
       return res.status(400).json({ success: false, error: 'key and url are required' });
@@ -85,7 +52,7 @@ export function createEndpointsRouter({ LLM_CONFIG, logStructured, requireEndpoi
     if (RESERVED_KEYS.has(key) || isBuiltinEndpointKey(key)) {
       return res.status(400).json({ success: false, error: `"${key}" is a reserved or built-in key` });
     }
-    const urlError = validateUrl(url);
+    const urlError = (await resolveEndpointTarget(url, guardOptions)).error;
     if (urlError) return res.status(400).json({ success: false, error: urlError });
     if (apiStyle && !VALID_API_STYLES.has(apiStyle)) {
       return res.status(400).json({ success: false, error: `apiStyle must be one of: ${[...VALID_API_STYLES].join(', ')}` });
@@ -110,7 +77,9 @@ export function createEndpointsRouter({ LLM_CONFIG, logStructured, requireEndpoi
     const { endpoint } = req.query;
     const cfg = typeof endpoint === 'string' && Object.hasOwn(LLM_CONFIG, endpoint) ? LLM_CONFIG[endpoint] : null;
     if (!cfg) return res.status(404).json({ success: false, error: 'Endpoint not found' });
-    if (validateUrl(cfg.url)) return res.status(400).json({ success: false, error: 'Endpoint URL is not allowed' });
+    // Re-check at use time: resolve now and connect to the address that passed.
+    const checked = await resolveEndpointTarget(cfg.url, guardOptions);
+    if (checked.error) return res.status(400).json({ success: false, error: 'Endpoint URL is not allowed' });
     const baseUrl = cfg.url.replace(/\/$/, '');
     const headers = { 'Content-Type': 'application/json' };
     if (cfg.apiKey) headers['Authorization'] = `Bearer ${cfg.apiKey}`;
@@ -118,7 +87,7 @@ export function createEndpointsRouter({ LLM_CONFIG, logStructured, requireEndpoi
       const target = cfg.apiStyle === 'ollama'
         ? `${baseUrl}/api/tags`
         : `${baseUrl}${baseUrl.includes('/v1') ? '' : '/v1'}/models`;
-      const r = await fetch(target, { headers, redirect: 'error', signal: AbortSignal.timeout(4000) });
+      const r = await fetchPinned(target, checked, { headers, timeoutMs: 4000 });
       if (!r.ok) return res.status(502).json({ success: false, error: `Upstream returned ${r.status}` });
       const data = await r.json();
       const models = cfg.apiStyle === 'ollama'

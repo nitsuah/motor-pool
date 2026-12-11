@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Endpoint registry: targets are resolved and checked on save and on `/api/proxy-models`, and the request connects to the checked address. Private/LAN ranges now need an entry in the new `DASHBOARD_ENDPOINT_ALLOW_HOSTS` setting (host[:port] or CIDR); loopback is unchanged.
+
 - CI: run Semgrep against PRs and the current tree on a weekly schedule; run Gitleaks on PRs and scan full Git history weekly via the pinned shared workflow.
 
 - CI: nightly journeys pin moved to nitsuah/.github#472: if the report upload fails, no issues are filed or closed.
