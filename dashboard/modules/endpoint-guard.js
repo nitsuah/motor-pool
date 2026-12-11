@@ -158,11 +158,21 @@ function defaultLookup(hostname) {
   return dns.promises.lookup(hostname, { all: true, verbatim: true });
 }
 
+function raceAbort(promise, signal) {
+  if (!signal) return promise;
+  return new Promise((resolve, reject) => {
+    if (signal.aborted) return reject(new Error('Request timed out'));
+    const onAbort = () => reject(new Error('Request timed out'));
+    signal.addEventListener('abort', onAbort, { once: true });
+    promise.then(resolve, reject).finally(() => signal.removeEventListener('abort', onAbort));
+  });
+}
+
 /**
  * Validate an endpoint URL and resolve its host.
  * @returns {Promise<{error: string}|{error: null, hostname, port, address, family}>}
  */
-export async function resolveEndpointTarget(url, { lookup = defaultLookup, allowList = ENV_ALLOW_LIST } = {}) {
+export async function resolveEndpointTarget(url, { lookup = defaultLookup, allowList = ENV_ALLOW_LIST, signal } = {}) {
   let parsed;
   try { parsed = new URL(url); } catch { return { error: 'Invalid URL' }; }
   if (!['http:', 'https:'].includes(parsed.protocol)) return { error: 'URL must use http or https' };
@@ -177,7 +187,7 @@ export async function resolveEndpointTarget(url, { lookup = defaultLookup, allow
     addrs = [{ address: hostname, family: net.isIPv6(hostname) ? 6 : 4 }];
   } else {
     try {
-      addrs = await lookup(hostname);
+      addrs = await raceAbort(lookup(hostname), signal);
     } catch {
       return { error: 'URL host could not be resolved' };
     }
@@ -191,8 +201,9 @@ export async function resolveEndpointTarget(url, { lookup = defaultLookup, allow
     if (kind === 'blocked' || kind === 'invalid') return notAllowed;
     if (kind === 'private' && !isAllowlisted(allowList, hostname, port, parsedAddr)) return notAllowed;
   }
-  const first = addrs[0];
-  return { error: null, hostname, port, address: first.address, family: first.family || (net.isIPv6(first.address) ? 6 : 4) };
+  // Every address in this list passed the checks; fetchPinned may try them in order.
+  const addresses = addrs.map(a => ({ address: a.address, family: a.family || (net.isIPv6(a.address) ? 6 : 4) }));
+  return { error: null, hostname, port, address: addresses[0].address, family: addresses[0].family, addresses };
 }
 
 /** Error string (or null), for callers that only need a yes/no. */
@@ -204,28 +215,24 @@ export async function validateEndpointUrl(url, opts) {
 
 const MAX_BODY_BYTES = 2 * 1024 * 1024;
 
-/**
- * GET a URL while connecting to a pre-checked address. Host header and TLS
- * server name still use the original hostname. Redirects are not followed
- * (a 3xx response is an error) and the request times out.
- */
-export function fetchPinned(url, target, { headers = {}, timeoutMs = 4000 } = {}) {
+function requestOnce(url, address, family, headers, signal) {
   const u = new URL(url);
   const mod = u.protocol === 'https:' ? https : http;
   return new Promise((resolve, reject) => {
     const req = mod.request(u, {
       method: 'GET',
       headers,
-      timeout: timeoutMs,
+      signal,
       lookup: (_host, options, cb) => {
-        if (options && options.all) cb(null, [{ address: target.address, family: target.family }]);
-        else cb(null, target.address, target.family);
+        if (options && options.all) cb(null, [{ address, family }]);
+        else cb(null, address, family);
       },
     }, (res) => {
       const status = res.statusCode || 0;
       if (status >= 300 && status < 400) {
-        res.resume();
-        return reject(new Error('Redirects are not followed'));
+        reject(new Error('Redirects are not followed'));
+        req.destroy();
+        return;
       }
       const chunks = [];
       let size = 0;
@@ -240,8 +247,27 @@ export function fetchPinned(url, target, { headers = {}, timeoutMs = 4000 } = {}
       });
       res.on('error', reject);
     });
-    req.on('timeout', () => req.destroy(new Error('Request timed out')));
-    req.on('error', reject);
+    req.on('error', (err) => reject(Object.assign(err, { beforeResponse: !req.res })));
     req.end();
   });
+}
+
+/**
+ * GET a URL while connecting only to pre-checked addresses (target.addresses,
+ * tried in order if a connection fails). Host header and TLS server name still
+ * use the original hostname. Redirects are not followed (a 3xx response is an
+ * error). `signal` is an absolute deadline covering connect, headers and body.
+ */
+export async function fetchPinned(url, target, { headers = {}, signal } = {}) {
+  const list = target.addresses?.length ? target.addresses : [{ address: target.address, family: target.family }];
+  let lastError;
+  for (const { address, family } of list) {
+    try {
+      return await requestOnce(url, address, family, headers, signal);
+    } catch (err) {
+      lastError = err;
+      if (signal?.aborted || !err.beforeResponse || err.message === 'Redirects are not followed') break;
+    }
+  }
+  throw lastError;
 }

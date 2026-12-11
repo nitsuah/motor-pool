@@ -5,6 +5,8 @@
 import assert from 'node:assert/strict';
 
 process.env.AGENT_DASHBOARD_DISABLE_LISTEN = '1';
+// Default-policy assertions must not depend on a deployment allowlist.
+process.env.DASHBOARD_ENDPOINT_ALLOW_HOSTS = '';
 const { app } = await import('../server.js');
 const server = app.listen(0);
 const base = `http://127.0.0.1:${server.address().port}`;

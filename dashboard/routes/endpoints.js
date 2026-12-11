@@ -78,7 +78,9 @@ export function createEndpointsRouter({ LLM_CONFIG, logStructured, guardOptions,
     const cfg = typeof endpoint === 'string' && Object.hasOwn(LLM_CONFIG, endpoint) ? LLM_CONFIG[endpoint] : null;
     if (!cfg) return res.status(404).json({ success: false, error: 'Endpoint not found' });
     // Re-check at use time: resolve now and connect to the address that passed.
-    const checked = await resolveEndpointTarget(cfg.url, guardOptions);
+    // One 4s deadline covers resolution, connect and the response body.
+    const signal = AbortSignal.timeout(4000);
+    const checked = await resolveEndpointTarget(cfg.url, { ...guardOptions, signal });
     if (checked.error) return res.status(400).json({ success: false, error: 'Endpoint URL is not allowed' });
     const baseUrl = cfg.url.replace(/\/$/, '');
     const headers = { 'Content-Type': 'application/json' };
@@ -87,7 +89,7 @@ export function createEndpointsRouter({ LLM_CONFIG, logStructured, guardOptions,
       const target = cfg.apiStyle === 'ollama'
         ? `${baseUrl}/api/tags`
         : `${baseUrl}${baseUrl.includes('/v1') ? '' : '/v1'}/models`;
-      const r = await fetchPinned(target, checked, { headers, timeoutMs: 4000 });
+      const r = await fetchPinned(target, checked, { headers, signal });
       if (!r.ok) return res.status(502).json({ success: false, error: `Upstream returned ${r.status}` });
       const data = await r.json();
       const models = cfg.apiStyle === 'ollama'

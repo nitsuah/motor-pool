@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import express from 'express';
 import {
-  classifyAddress, parseAllowList, resolveEndpointTarget, validateEndpointUrl,
+  classifyAddress, fetchPinned, parseAllowList, resolveEndpointTarget, validateEndpointUrl,
 } from '../modules/endpoint-guard.js';
 import { createEndpointsRouter } from '../routes/endpoints.js';
 
@@ -107,6 +107,29 @@ app.use('/api', createEndpointsRouter({
   requireEndpointWrite: (_req, _res, next) => next(),
   guardOptions: { allowList: none, lookup: async () => answers.map(address => ({ address, family: 4 })) },
 }));
+// fetchPinned: address fallback, absolute deadline, redirects.
+const slow = http.createServer((req, res) => {
+  if (req.url === '/redirect') { res.writeHead(302, { Location: 'http://127.0.0.1:1/' }); res.write('x'); return; }
+  res.writeHead(200, { 'Content-Type': 'application/json' });
+  const timer = setInterval(() => res.write(' '), 50);
+  res.on('close', () => clearInterval(timer));
+});
+await new Promise(r => slow.listen(0, '127.0.0.1', r));
+const slowPort = slow.address().port;
+const pinTarget = { addresses: [{ address: '127.0.0.2', family: 4 }, { address: '127.0.0.1', family: 4 }] };
+try {
+  const fell = await fetchPinned(`http://models.test:${upstreamPort}/v1/models`, pinTarget);
+  assert.equal(fell.status, 200, 'falls back to the next checked address');
+  await assert.rejects(
+    fetchPinned(`http://models.test:${slowPort}/`, pinTarget, { signal: AbortSignal.timeout(400) }),
+    'deadline applies while the body is still arriving',
+  );
+  await assert.rejects(fetchPinned(`http://models.test:${slowPort}/redirect`, pinTarget), /Redirects/, 'redirect is an error');
+} finally {
+  slow.closeAllConnections?.();
+  slow.close();
+}
+
 const server = await new Promise(r => { const s = app.listen(0, '127.0.0.1', () => r(s)); });
 const base = `http://127.0.0.1:${server.address().port}/api`;
 const post = (data) => fetch(`${base}/config/endpoints`, {
