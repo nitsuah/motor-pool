@@ -187,6 +187,7 @@ Optional endpoints (require profile flags above):
 dashboard/                    # Web UI & API server (React + Express)
   server.js                   # Express entry point — thin; logic in routes/ and modules/
   routes/                     # Route modules (docker.js, sessions.js, …)
+  modules/                    # Server logic; modules/server/ holds what server.js wires together
   src/
     App.jsx                   # React root — session lifecycle, endpoint routing
     components/               # Extracted UI components (StatusBar, ChatColumn, SystemPanel, …)
@@ -479,6 +480,9 @@ always keeps shell execution off.
 dashboard/
 ├── server.js              # Express entry point — thin; logic in routes/ and modules/
 ├── routes/                # Route modules (docker.js, sessions.js, …)
+├── modules/               # Server logic (auth, principals, agent tools, …)
+│   └── server/            # server.js internals: config, state, services, LLM resolution,
+│                          #   middleware, health, startup, task dispatch
 ├── src/
 │   ├── App.jsx            # React root — session lifecycle, endpoint state
 │   ├── App.css            # Styles
@@ -488,6 +492,7 @@ dashboard/
 │   │   ├── SystemPanel.jsx, ServiceRow.jsx, ByokEndpointForm.jsx, ServiceDiscovery.jsx
 │   │   ├── SessionHeader.jsx, MessageComposer.jsx, ReplayPanel.jsx
 │   │   ├── StatusBar.jsx, OnboardingStrip.jsx
+│   │   ├── liminal/       # 3D mind map internals: graph, physics, theme, three.js scene
 │   │   └── … (LiminalDashboard, WorkspaceView, TopBar, …)
 │   ├── hooks/             # Stateful logic hooks
 │   │   ├── useWebSocket.js         # WS connection + auto-reconnect
