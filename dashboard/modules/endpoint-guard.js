@@ -113,7 +113,12 @@ function parseCidr(text) {
   const addr = parseAddress(ip);
   if (!addr) return null;
   const max = addr.family === 4 ? 32 : 128;
-  const prefix = len === undefined ? max : Number(len);
+  let prefix = len === undefined ? max : Number(len);
+  // IPv6 text that folded to IPv4 (e.g. ::ffff:a.b.c.d/120): the prefix counts IPv6 bits.
+  if (addr.family === 4 && String(ip).includes(':') && len !== undefined) {
+    if (!Number.isInteger(prefix) || prefix < 96 || prefix > 128) return null;
+    prefix -= 96;
+  }
   if (!Number.isInteger(prefix) || prefix < 0 || prefix > max) return null;
   return { family: addr.family, prefix, value: toBigInt(addr) };
 }
@@ -138,7 +143,10 @@ export function parseAllowList(raw) {
     port = port === null ? null : Number(port);
     const cidr = parseCidr(host);
     if (cidr) list.cidrs.push({ cidr, port });
-    else if (/^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$/.test(host) && !host.includes('/')) list.hosts.push({ host, port });
+    else {
+      host = host.replace(/\.$/, ''); // absolute form: match how URL hostnames are normalised
+      if (/^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$/.test(host) && !host.includes('/')) list.hosts.push({ host, port });
+    }
   }
   return list;
 }

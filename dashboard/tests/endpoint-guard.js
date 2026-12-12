@@ -69,6 +69,24 @@ assert.ok(
   'allowlisted hostname on another port refused',
 );
 assert.ok(await check('http://169.254.169.254/', { allowList: parseAllowList('169.254.0.0/16') }), 'metadata refused even if listed');
+const mappedCidr = parseAllowList('::ffff:192.168.1.0/120');
+assert.equal(await check('http://[::ffff:192.168.1.20]/', { allowList: mappedCidr }), null, 'mapped IPv6 CIDR entry allowed');
+assert.equal(await check('http://192.168.1.20/', { allowList: mappedCidr }), null, 'mapped IPv6 CIDR entry matches IPv4 form');
+assert.ok(await check('http://192.168.2.20/', { allowList: mappedCidr }), 'outside mapped IPv6 CIDR refused');
+assert.equal(parseAllowList('::ffff:192.168.1.0/64').cidrs.length, 0, 'mapped entry with a prefix below 96 is ignored');
+const absolute = parseAllowList('lan-box.internal.');
+assert.equal(
+  await check('http://lan-box.internal/', { allowList: absolute, lookup: lookupMap({ 'lan-box.internal': ['192.168.7.7'] }) }),
+  null, 'trailing-dot hostname entry allowed',
+);
+assert.ok(
+  await check('http://lan-box.internal/', { allowList: none, lookup: lookupMap({ 'lan-box.internal': ['192.168.7.7'] }) }),
+  'same host refused without the entry',
+);
+assert.equal(
+  await check('http://lan-box.internal:8080/', { allowList: parseAllowList('lan-box.internal.:8080'), lookup: lookupMap({ 'lan-box.internal': ['192.168.7.7'] }) }),
+  null, 'trailing-dot hostname entry keeps its port restriction',
+);
 
 // DNS resolution
 const dns = lookupMap({
