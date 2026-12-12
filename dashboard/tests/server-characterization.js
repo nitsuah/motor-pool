@@ -150,17 +150,23 @@ const PORT = listener.address().port;
 
 function call(path, { method = 'GET', headers = {}, body, port = PORT } = {}) {
   return new Promise((done) => {
+    let deadline;
+    const settle = (value) => { clearTimeout(deadline); done(value); };
     const req = http.request({ host: '127.0.0.1', port, path, method, headers }, (res) => {
       let text = '';
       res.on('data', c => { text += c; });
       res.on('end', () => {
         let data = text;
         try { data = JSON.parse(text); } catch { /* not JSON */ }
-        done({ status: res.statusCode, headers: res.headers, data });
+        settle({ status: res.statusCode, headers: res.headers, data });
       });
     });
-    req.on('error', (e) => done({ status: 0, headers: {}, data: e.code }));
-    req.setTimeout(15000, () => req.destroy(Object.assign(new Error('timed out'), { code: 'ETIMEDOUT' })));
+    req.on('error', (e) => settle({ status: 0, headers: {}, data: e.code }));
+    // An absolute deadline: a response that trickles without ending must not hang the suite.
+    deadline = setTimeout(() => {
+      settle({ status: 0, headers: {}, data: 'ETIMEDOUT' });
+      req.destroy();
+    }, 15000);
     req.end(body);
   });
 }
