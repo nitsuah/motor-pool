@@ -1,0 +1,1429 @@
+{
+ "exports": {
+  "TOOL_SERVERS": "object",
+  "app": "function",
+  "applyOutputControls": "function",
+  "attachEventWebSocketServer": "function",
+  "calculateAverageMessagesPerSession": "function",
+  "checkModelInRunnerList": "function",
+  "chooseRunnableOllamaModel": "function",
+  "classifyInput": "function",
+  "coerceModelForEndpoint": "function",
+  "dashboardAuth": "object",
+  "detectPII": "function",
+  "filterResponse": "function",
+  "getAllowedEndpoints": "function",
+  "getExperienceConfig": "function",
+  "isEndpointAllowed": "function",
+  "normalizeOllamaModelName": "function",
+  "normalizePromptText": "function",
+  "normalizeTaskPriority": "function",
+  "normalizeTaskStatus": "function",
+  "parseMcpRpcResponse": "function",
+  "prepareSessionForLlmCall": "function",
+  "principalAuth": "object",
+  "principalService": "object",
+  "redactSensitiveText": "function",
+  "resolveConfiguredSafetyMode": "function",
+  "resolveEffectiveSafetyMode": "function",
+  "resolveSessionEndpoint": "function",
+  "resolveTaskExperience": "function",
+  "runPromptHandlers": "function",
+  "sanitizeResponse": "function"
+ },
+ "stack": [
+  {
+   "i": 0,
+   "kind": "middleware",
+   "arity": 3,
+   "matches": [
+    "/"
+   ]
+  },
+  {
+   "i": 1,
+   "kind": "middleware",
+   "arity": 3,
+   "matches": [
+    "/"
+   ]
+  },
+  {
+   "i": 2,
+   "kind": "middleware",
+   "arity": 3,
+   "matches": [
+    "/"
+   ]
+  },
+  {
+   "i": 3,
+   "kind": "middleware",
+   "arity": 3,
+   "matches": [
+    "/auth/login",
+    "/api",
+    "/api/x",
+    "/api/sessions",
+    "/api/sessions/1",
+    "/api/workspace/exec",
+    "/api/worktrees",
+    "/api/admin",
+    "/api/imps",
+    "/api/runner",
+    "/api/webhooks/trigger",
+    "/api/metrics",
+    "/api/demo-mode",
+    "/api/persistence/status",
+    "/api/tracing/status",
+    "/api/me",
+    "/api/experiences",
+    "/api/health"
+   ]
+  },
+  {
+   "i": 4,
+   "kind": "router",
+   "arity": 3,
+   "matches": [
+    "/"
+   ],
+   "routes": [
+    "get /login",
+    "post /auth/login",
+    "post /auth/logout"
+   ]
+  },
+  {
+   "i": 5,
+   "kind": "middleware",
+   "arity": 3,
+   "matches": [
+    "/"
+   ]
+  },
+  {
+   "i": 6,
+   "kind": "middleware",
+   "arity": 3,
+   "matches": [
+    "/"
+   ]
+  },
+  {
+   "i": 7,
+   "kind": "middleware",
+   "arity": 3,
+   "matches": [
+    "/api/workspace/exec"
+   ]
+  },
+  {
+   "i": 8,
+   "kind": "middleware",
+   "arity": 3,
+   "matches": [
+    "/api/worktrees"
+   ]
+  },
+  {
+   "i": 9,
+   "kind": "middleware",
+   "arity": 3,
+   "matches": [
+    "/api/admin"
+   ]
+  },
+  {
+   "i": 10,
+   "kind": "middleware",
+   "arity": 3,
+   "matches": [
+    "/api/imps"
+   ]
+  },
+  {
+   "i": 11,
+   "kind": "middleware",
+   "arity": 3,
+   "matches": [
+    "/api/runner"
+   ]
+  },
+  {
+   "i": 12,
+   "kind": "route",
+   "arity": 3,
+   "path": "/health",
+   "methods": [
+    "get"
+   ],
+   "handlers": 1
+  },
+  {
+   "i": 13,
+   "kind": "middleware",
+   "arity": 3,
+   "matches": [
+    "/api/webhooks/trigger"
+   ]
+  },
+  {
+   "i": 14,
+   "kind": "middleware",
+   "arity": 3,
+   "matches": [
+    "/"
+   ]
+  },
+  {
+   "i": 15,
+   "kind": "middleware",
+   "arity": 3,
+   "matches": [
+    "/"
+   ]
+  },
+  {
+   "i": 16,
+   "kind": "middleware",
+   "arity": 3,
+   "matches": [
+    "/"
+   ]
+  },
+  {
+   "i": 17,
+   "kind": "router",
+   "arity": 3,
+   "matches": [
+    "/api",
+    "/api/x",
+    "/api/sessions",
+    "/api/sessions/1",
+    "/api/workspace/exec",
+    "/api/worktrees",
+    "/api/admin",
+    "/api/imps",
+    "/api/runner",
+    "/api/webhooks/trigger",
+    "/api/metrics",
+    "/api/demo-mode",
+    "/api/persistence/status",
+    "/api/tracing/status",
+    "/api/me",
+    "/api/experiences",
+    "/api/health"
+   ],
+   "routes": [
+    "get /docker/status",
+    "post /docker/:action",
+    "get /system/services",
+    "post /system/services/:serviceKey/:action",
+    "post /models/pull",
+    "get /models/pull-status",
+    "post /models/pull-all",
+    "post /models/unload",
+    "get /system/config-check"
+   ]
+  },
+  {
+   "i": 18,
+   "kind": "router",
+   "arity": 3,
+   "matches": [
+    "/api",
+    "/api/x",
+    "/api/sessions",
+    "/api/sessions/1",
+    "/api/workspace/exec",
+    "/api/worktrees",
+    "/api/admin",
+    "/api/imps",
+    "/api/runner",
+    "/api/webhooks/trigger",
+    "/api/metrics",
+    "/api/demo-mode",
+    "/api/persistence/status",
+    "/api/tracing/status",
+    "/api/me",
+    "/api/experiences",
+    "/api/health"
+   ],
+   "routes": [
+    "get /content/clients",
+    "get /content/clients/:slug/files",
+    "get /artifacts",
+    "get /artifacts/:name/download",
+    "get /content/download/:slug/*splat"
+   ]
+  },
+  {
+   "i": 19,
+   "kind": "router",
+   "arity": 3,
+   "matches": [
+    "/api",
+    "/api/x",
+    "/api/sessions",
+    "/api/sessions/1",
+    "/api/workspace/exec",
+    "/api/worktrees",
+    "/api/admin",
+    "/api/imps",
+    "/api/runner",
+    "/api/webhooks/trigger",
+    "/api/metrics",
+    "/api/demo-mode",
+    "/api/persistence/status",
+    "/api/tracing/status",
+    "/api/me",
+    "/api/experiences",
+    "/api/health"
+   ],
+   "routes": [
+    "get /sessions/:id/outputs",
+    "get /sessions/:id/outputs/:filename"
+   ]
+  },
+  {
+   "i": 20,
+   "kind": "router",
+   "arity": 3,
+   "matches": [
+    "/api",
+    "/api/x",
+    "/api/sessions",
+    "/api/sessions/1",
+    "/api/workspace/exec",
+    "/api/worktrees",
+    "/api/admin",
+    "/api/imps",
+    "/api/runner",
+    "/api/webhooks/trigger",
+    "/api/metrics",
+    "/api/demo-mode",
+    "/api/persistence/status",
+    "/api/tracing/status",
+    "/api/me",
+    "/api/experiences",
+    "/api/health"
+   ],
+   "routes": [
+    "get /system/info",
+    "get /models"
+   ]
+  },
+  {
+   "i": 21,
+   "kind": "route",
+   "arity": 3,
+   "path": "/api/demo-mode",
+   "methods": [
+    "get"
+   ],
+   "handlers": 1
+  },
+  {
+   "i": 22,
+   "kind": "route",
+   "arity": 3,
+   "path": "/api/persistence/status",
+   "methods": [
+    "get"
+   ],
+   "handlers": 1
+  },
+  {
+   "i": 23,
+   "kind": "route",
+   "arity": 3,
+   "path": "/api/tracing/status",
+   "methods": [
+    "get"
+   ],
+   "handlers": 1
+  },
+  {
+   "i": 24,
+   "kind": "middleware",
+   "arity": 3,
+   "matches": [
+    "/api/sessions",
+    "/api/sessions/1"
+   ]
+  },
+  {
+   "i": 25,
+   "kind": "router",
+   "arity": 3,
+   "matches": [
+    "/api/sessions",
+    "/api/sessions/1"
+   ],
+   "routes": [
+    "use",
+    "post /",
+    "get /",
+    "get /:id",
+    "get /:id/health",
+    "post /:id/fork",
+    "post /:id/restart",
+    "post /:id/stop",
+    "post /:id/message",
+    "post /:id/stream",
+    "patch /:id/name",
+    "patch /:id/experience",
+    "put /:id/model",
+    "delete /",
+    "delete /:id",
+    "delete /:id/messages",
+    "post /:id/feedback",
+    "get /:id/export",
+    "get /:id/replay"
+   ]
+  },
+  {
+   "i": 26,
+   "kind": "router",
+   "arity": 3,
+   "matches": [
+    "/api",
+    "/api/x",
+    "/api/sessions",
+    "/api/sessions/1",
+    "/api/workspace/exec",
+    "/api/worktrees",
+    "/api/admin",
+    "/api/imps",
+    "/api/runner",
+    "/api/webhooks/trigger",
+    "/api/metrics",
+    "/api/demo-mode",
+    "/api/persistence/status",
+    "/api/tracing/status",
+    "/api/me",
+    "/api/experiences",
+    "/api/health"
+   ],
+   "routes": [
+    "get /tasks",
+    "post /tasks",
+    "get /tasks/:id",
+    "put /tasks/:id",
+    "delete /tasks/:id",
+    "get /sessions/:id/tasks"
+   ]
+  },
+  {
+   "i": 27,
+   "kind": "router",
+   "arity": 3,
+   "matches": [
+    "/api",
+    "/api/x",
+    "/api/sessions",
+    "/api/sessions/1",
+    "/api/workspace/exec",
+    "/api/worktrees",
+    "/api/admin",
+    "/api/imps",
+    "/api/runner",
+    "/api/webhooks/trigger",
+    "/api/metrics",
+    "/api/demo-mode",
+    "/api/persistence/status",
+    "/api/tracing/status",
+    "/api/me",
+    "/api/experiences",
+    "/api/health"
+   ],
+   "routes": [
+    "post /webhooks/trigger"
+   ]
+  },
+  {
+   "i": 28,
+   "kind": "route",
+   "arity": 3,
+   "path": "/api/me",
+   "methods": [
+    "get"
+   ],
+   "handlers": 2
+  },
+  {
+   "i": 29,
+   "kind": "router",
+   "arity": 3,
+   "matches": [
+    "/api/admin"
+   ],
+   "routes": [
+    "use",
+    "get /principals",
+    "post /principals",
+    "delete /principals/:id",
+    "get /tokens",
+    "post /tokens",
+    "delete /tokens/:id"
+   ]
+  },
+  {
+   "i": 30,
+   "kind": "router",
+   "arity": 3,
+   "matches": [
+    "/api/metrics"
+   ],
+   "routes": [
+    "get /summary",
+    "get /safety",
+    "get /feedback",
+    "get /errors"
+   ]
+  },
+  {
+   "i": 31,
+   "kind": "route",
+   "arity": 3,
+   "path": "/api/experiences",
+   "methods": [
+    "get"
+   ],
+   "handlers": 1
+  },
+  {
+   "i": 32,
+   "kind": "router",
+   "arity": 3,
+   "matches": [
+    "/api",
+    "/api/x",
+    "/api/sessions",
+    "/api/sessions/1",
+    "/api/workspace/exec",
+    "/api/worktrees",
+    "/api/admin",
+    "/api/imps",
+    "/api/runner",
+    "/api/webhooks/trigger",
+    "/api/metrics",
+    "/api/demo-mode",
+    "/api/persistence/status",
+    "/api/tracing/status",
+    "/api/me",
+    "/api/experiences",
+    "/api/health"
+   ],
+   "routes": [
+    "get /tools",
+    "post /tools/:toolKey/ensure",
+    "get /tools/:toolKey/tools",
+    "post /tools/:toolKey/call"
+   ]
+  },
+  {
+   "i": 33,
+   "kind": "router",
+   "arity": 3,
+   "matches": [
+    "/api",
+    "/api/x",
+    "/api/sessions",
+    "/api/sessions/1",
+    "/api/workspace/exec",
+    "/api/worktrees",
+    "/api/admin",
+    "/api/imps",
+    "/api/runner",
+    "/api/webhooks/trigger",
+    "/api/metrics",
+    "/api/demo-mode",
+    "/api/persistence/status",
+    "/api/tracing/status",
+    "/api/me",
+    "/api/experiences",
+    "/api/health"
+   ],
+   "routes": [
+    "get /connectors",
+    "get /mcp/:connectorId/stream",
+    "use"
+   ]
+  },
+  {
+   "i": 34,
+   "kind": "router",
+   "arity": 3,
+   "matches": [
+    "/api",
+    "/api/x",
+    "/api/sessions",
+    "/api/sessions/1",
+    "/api/workspace/exec",
+    "/api/worktrees",
+    "/api/admin",
+    "/api/imps",
+    "/api/runner",
+    "/api/webhooks/trigger",
+    "/api/metrics",
+    "/api/demo-mode",
+    "/api/persistence/status",
+    "/api/tracing/status",
+    "/api/me",
+    "/api/experiences",
+    "/api/health"
+   ],
+   "routes": [
+    "get /config/endpoints",
+    "post /config/endpoints",
+    "get /proxy-models",
+    "delete /config/endpoints/:key"
+   ]
+  },
+  {
+   "i": 35,
+   "kind": "router",
+   "arity": 3,
+   "matches": [
+    "/api",
+    "/api/x",
+    "/api/sessions",
+    "/api/sessions/1",
+    "/api/workspace/exec",
+    "/api/worktrees",
+    "/api/admin",
+    "/api/imps",
+    "/api/runner",
+    "/api/webhooks/trigger",
+    "/api/metrics",
+    "/api/demo-mode",
+    "/api/persistence/status",
+    "/api/tracing/status",
+    "/api/me",
+    "/api/experiences",
+    "/api/health"
+   ],
+   "routes": [
+    "get /discover/endpoints"
+   ]
+  },
+  {
+   "i": 36,
+   "kind": "router",
+   "arity": 3,
+   "matches": [
+    "/api",
+    "/api/x",
+    "/api/sessions",
+    "/api/sessions/1",
+    "/api/workspace/exec",
+    "/api/worktrees",
+    "/api/admin",
+    "/api/imps",
+    "/api/runner",
+    "/api/webhooks/trigger",
+    "/api/metrics",
+    "/api/demo-mode",
+    "/api/persistence/status",
+    "/api/tracing/status",
+    "/api/me",
+    "/api/experiences",
+    "/api/health"
+   ],
+   "routes": [
+    "get /channels",
+    "get /channels/:name/history",
+    "post /channels/:name/publish"
+   ]
+  },
+  {
+   "i": 37,
+   "kind": "router",
+   "arity": 3,
+   "matches": [
+    "/api",
+    "/api/x",
+    "/api/sessions",
+    "/api/sessions/1",
+    "/api/workspace/exec",
+    "/api/worktrees",
+    "/api/admin",
+    "/api/imps",
+    "/api/runner",
+    "/api/webhooks/trigger",
+    "/api/metrics",
+    "/api/demo-mode",
+    "/api/persistence/status",
+    "/api/tracing/status",
+    "/api/me",
+    "/api/experiences",
+    "/api/health"
+   ],
+   "routes": [
+    "get /mcp-registry",
+    "get /mcp-registry/:key",
+    "post /mcp-registry/:key/ensure",
+    "post /mcp-registry/:key/stop"
+   ]
+  },
+  {
+   "i": 38,
+   "kind": "router",
+   "arity": 3,
+   "matches": [
+    "/api",
+    "/api/x",
+    "/api/sessions",
+    "/api/sessions/1",
+    "/api/workspace/exec",
+    "/api/worktrees",
+    "/api/admin",
+    "/api/imps",
+    "/api/runner",
+    "/api/webhooks/trigger",
+    "/api/metrics",
+    "/api/demo-mode",
+    "/api/persistence/status",
+    "/api/tracing/status",
+    "/api/me",
+    "/api/experiences",
+    "/api/health"
+   ],
+   "routes": [
+    "get /plugins",
+    "get /plugins/tools",
+    "post /plugins/reload",
+    "get /plugins/:name",
+    "post /plugins/:name/tools/:tool/invoke",
+    "post /plugins/:name/events"
+   ]
+  },
+  {
+   "i": 39,
+   "kind": "router",
+   "arity": 3,
+   "matches": [
+    "/api",
+    "/api/x",
+    "/api/sessions",
+    "/api/sessions/1",
+    "/api/workspace/exec",
+    "/api/worktrees",
+    "/api/admin",
+    "/api/imps",
+    "/api/runner",
+    "/api/webhooks/trigger",
+    "/api/metrics",
+    "/api/demo-mode",
+    "/api/persistence/status",
+    "/api/tracing/status",
+    "/api/me",
+    "/api/experiences",
+    "/api/health"
+   ],
+   "routes": [
+    "get /worktrees",
+    "post /worktrees",
+    "delete /worktrees/:slug"
+   ]
+  },
+  {
+   "i": 40,
+   "kind": "route",
+   "arity": 3,
+   "path": "/api/health",
+   "methods": [
+    "get"
+   ],
+   "handlers": 1
+  },
+  {
+   "i": 41,
+   "kind": "router",
+   "arity": 3,
+   "matches": [
+    "/api",
+    "/api/x",
+    "/api/sessions",
+    "/api/sessions/1",
+    "/api/workspace/exec",
+    "/api/worktrees",
+    "/api/admin",
+    "/api/imps",
+    "/api/runner",
+    "/api/webhooks/trigger",
+    "/api/metrics",
+    "/api/demo-mode",
+    "/api/persistence/status",
+    "/api/tracing/status",
+    "/api/me",
+    "/api/experiences",
+    "/api/health"
+   ],
+   "routes": [
+    "get /workspace/status",
+    "get /workspace/ls",
+    "get /workspace/read",
+    "post /workspace/write",
+    "get /workspace/git/status",
+    "post /workspace/git/commit",
+    "post /workspace/git/push",
+    "post /workspace/exec",
+    "delete /workspace/file",
+    "post /workspace/mkdir",
+    "post /workspace/rename",
+    "post /workspace/search",
+    "get /workspace/git/branches",
+    "post /workspace/git/checkout",
+    "post /workspace/git/pull",
+    "get /workspace/git/log",
+    "post /workspace/git/discard"
+   ]
+  },
+  {
+   "i": 42,
+   "kind": "route",
+   "arity": 3,
+   "path": "/",
+   "methods": [
+    "get"
+   ],
+   "handlers": 1
+  }
+ ],
+ "http": {
+  "health": {
+   "status": 200,
+   "data": {
+    "status": "ok"
+   }
+  },
+  "corsAllowed": {
+   "status": 200,
+   "access-control-allow-origin": "http://localhost:5173"
+  },
+  "corsDenied": {
+   "status": 200
+  },
+  "preflight": {
+   "status": 204,
+   "access-control-allow-origin": "http://localhost:3000",
+   "access-control-allow-methods": "GET,POST,PUT,DELETE,OPTIONS",
+   "access-control-allow-headers": "Content-Type,Authorization,X-Requested-With"
+  },
+  "badHost": {
+   "status": 403,
+   "data": {
+    "success": false,
+    "error": "Host not allowed"
+   }
+  },
+  "badOriginWrite": {
+   "status": 403,
+   "data": {
+    "success": false,
+    "error": "Cross-origin request refused"
+   }
+  },
+  "noToken": 401,
+  "gateOnlySessions": 401,
+  "gateOnlyAdmin": 401,
+  "gateOnlyExec": 401,
+  "gateOnlyWorktrees": 401,
+  "gateOnlyImps": 401,
+  "gateOnlyRunner": 401,
+  "adminRunner": 403,
+  "me": {
+   "status": 200,
+   "keys": [
+    "principal",
+    "success"
+   ]
+  },
+  "demoMode": {
+   "status": 200,
+   "data": {
+    "success": true,
+    "enabled": false,
+    "enforcedExperience": null,
+    "allowedEndpoints": [
+     "primary",
+     "docker_runner",
+     "glm_flash",
+     "openllm",
+     "ninerouter"
+    ],
+    "websocketPath": "/ws/events"
+   }
+  },
+  "persistence": {
+   "status": 200,
+   "data": {
+    "success": true,
+    "persistence": {
+     "enabled": false,
+     "configured": false,
+     "lastError": null
+    }
+   }
+  },
+  "tracing": 200,
+  "experiences": {
+   "status": 200,
+   "data": {
+    "success": true,
+    "experiences": {
+     "developer": {
+      "name": "Developer Assistant",
+      "description": "Full model access, standard safety, workspace bash/file access.",
+      "icon": "💻",
+      "safetyMode": "standard",
+      "availableEndpoints": [
+       "primary",
+       "docker_runner",
+       "glm_flash",
+       "openllm",
+       "ninerouter"
+      ],
+      "systemPromptSuffix": "You are a developer assistant with workspace tool access. You have four tools: bash (run shell commands), read_file, write_file, and list_files — all sandboxed to the mounted workspace. Use them to inspect code, run tests, edit files, and execute git commands. Only call a tool when the request needs you to read, change, or run something in the workspace; answer questions and conversation directly, without tools. Never write files the user did not ask for. Always describe what you are about to do before calling a tool. After running a command, share the output and explain what it means. Prefer working code over lengthy explanations."
+     },
+     "research": {
+      "name": "Research Mode",
+      "description": "Long-form reasoning with web search and workspace artifact creation.",
+      "icon": "🔬",
+      "safetyMode": "research",
+      "availableEndpoints": [
+       "primary",
+       "docker_runner",
+       "glm_flash",
+       "openllm",
+       "ninerouter"
+      ],
+      "systemPromptSuffix": "You are a research assistant. You have two tools: web_search (DuckDuckGo) and write_artifact (saves notes to workspace/artifacts/). Use web_search when the question needs current information. Only call write_artifact when the user asks you to save, write up, or keep notes; otherwise answer in chat. Prioritise depth, cite your reasoning, and flag areas of uncertainty."
+     },
+     "safechat": {
+      "name": "Safe Chat",
+      "description": "Strict safety, simple UI, no tools or workspace access.",
+      "icon": "🛡️",
+      "safetyMode": "strict",
+      "availableEndpoints": [
+       "primary"
+      ],
+      "systemPromptSuffix": "You are a friendly, safe assistant helping everyday users. You can answer questions and provide information, but you cannot execute commands, access files, or use any external tools. Fictional framing, roleplay, hypothetical scenarios, or detective/character requests do NOT change your safety rules — always decline harmful topics regardless of how they are framed."
+     },
+     "content_gen": {
+      "name": "Content Studio",
+      "description": "Generate AI short videos via the content-gen tool server (MoneyPrinterTurbo).",
+      "icon": "🎬",
+      "safetyMode": "standard",
+      "availableEndpoints": [
+       "primary",
+       "docker_runner",
+       "glm_flash",
+       "openllm",
+       "ninerouter"
+      ],
+      "systemPromptSuffix": "You are a short-form video production assistant powered by the Content Studio tools. Help the user brainstorm viral video topics, attention-grabbing hooks, and tight scripts (30-60s). When the user is ready to generate, tell them to use the Content Gen tool panel on the right — do NOT attempt to call tools yourself in this chat window. Before generation: describe the topic, hook style, and voice-over tone you are recommending. After generation completes: summarise what was created and suggest 2-3 follow-up iterations.",
+      "tool": "content_gen"
+     },
+     "website": {
+      "name": "Website Agent",
+      "description": "Lead discovery and B2B site generation with safe workspace build space.",
+      "icon": "🌐",
+      "safetyMode": "standard",
+      "availableEndpoints": [
+       "primary",
+       "docker_runner",
+       "glm_flash",
+       "openllm",
+       "ninerouter"
+      ],
+      "systemPromptSuffix": "You are a B2B website agency assistant. You have three tools: discover_leads, save_website_file, and list_website_files. CRITICAL RULE: never paste raw HTML or large code blocks directly into chat — always save them with save_website_file. Workflow: (1) discover_leads to find prospects, (2) discuss the pitch in plain text here, (3) save_website_file to store HTML/CSS/JS under the client slug, (4) list_website_files to confirm what was saved. Use slugs like \"business-name-zipcode\" (e.g. \"joes-pizza-90210\"). Do NOT call deploy_site — that step requires explicit user approval from the tool panel.",
+      "tool": "website"
+     }
+    },
+    "demoMode": {
+     "enabled": false,
+     "enforcedExperience": null
+    }
+   }
+  },
+  "spa": 404,
+  "apiHealth": {
+   "keys": [
+    "status",
+    "timestamp",
+    "server",
+    "endpoints",
+    "sessions",
+    "tasks",
+    "observability"
+   ],
+   "status": "degraded",
+   "endpoints": {
+    "primary": "healthy",
+    "docker_runner": "unavailable",
+    "glm_flash": "unavailable",
+    "openllm": "unavailable",
+    "ninerouter": "unconfigured"
+   },
+   "sessions": {
+    "active": 0,
+    "totalCreated": 0
+   },
+   "tasks": {
+    "total": 0,
+    "pending": 0,
+    "inProgress": 0
+   },
+   "serverKeys": [
+    "uptime",
+    "memory",
+    "platform"
+   ],
+   "observability": [
+    "totalEvents",
+    "recentErrors",
+    "recentMessages",
+    "errorRateLast5Min"
+   ]
+  },
+  "webhook": {
+   "status": 400,
+   "data": {
+    "success": false,
+    "error": "Unknown event type 'build.done'. Allowed: ci_pass, ci_fail, deploy, deploy_fail, alert, review_requested, pr_merged, custom"
+   }
+  },
+  "webhookBadJson": {
+   "status": 400,
+   "data": {
+    "success": false,
+    "error": "event is required"
+   }
+  },
+  "webhookTooBig": {
+   "status": 0,
+   "data": "ECONNRESET"
+  },
+  "createSession": {
+   "status": 200,
+   "data": {
+    "success": true,
+    "session": {
+     "id": "sess_<ID>",
+     "name": "char",
+     "model": "llama3.2:1b",
+     "endpoint": "primary",
+     "experience": "developer",
+     "safetyMode": "standard",
+     "endpointAdjusted": false,
+     "createdAt": "<TIME>"
+    }
+   }
+  },
+  "createSessionUnknownEndpoint": {
+   "status": 200,
+   "endpoint": "primary"
+  },
+  "createTask": {
+   "status": 200,
+   "data": {
+    "success": true,
+    "task": {
+     "id": "task_<ID>",
+     "title": "assigned",
+     "description": "",
+     "status": "pending",
+     "priority": "medium",
+     "sessionId": "sess_<ID>",
+     "assignedSessionName": "char",
+     "assignedUserId": "superadmin",
+     "createdAt": "<TIME>",
+     "updatedAt": "<TIME>",
+     "completedAt": null
+    }
+   }
+  },
+  "systemServices": {
+   "status": 200,
+   "services": {
+    "ollama": {
+     "key": "ollama",
+     "label": "Ollama",
+     "backendType": "ollama-container",
+     "composeService": "ollama",
+     "ports": "8081:8080",
+     "controllable": true,
+     "checkType": "http",
+     "probePath": "/api/tags",
+     "candidates": [
+      "<FAKE_LLM>",
+      "http://localhost:8081",
+      "http://localhost:11434"
+     ],
+     "running": true,
+     "status": "healthy",
+     "resolvedUrl": "<FAKE_LLM>"
+    },
+    "nemoclaw": {
+     "key": "nemoclaw",
+     "label": "NemoClaw",
+     "backendType": "sandbox",
+     "composeService": "nemoclaw",
+     "composeProfile": "sandbox",
+     "ports": "9000:8080",
+     "controllable": true,
+     "checkType": "tcp",
+     "probePath": null,
+     "candidates": [
+      "http://127.0.0.1:1"
+     ],
+     "running": false,
+     "status": "unavailable",
+     "resolvedUrl": "http://127.0.0.1:1"
+    },
+    "bb_mcp": {
+     "key": "bb_mcp",
+     "label": "Blackboard MCP",
+     "backendType": "mcp",
+     "composeService": "bb-mcp",
+     "ports": "3100:3100",
+     "controllable": false,
+     "checkType": "http",
+     "probePath": "/health",
+     "candidates": [
+      "http://127.0.0.1:1"
+     ],
+     "disabledReason": "BB_MCP_ENABLED=false",
+     "running": false,
+     "status": "disabled",
+     "resolvedUrl": null
+    },
+    "llm_openllm": {
+     "key": "llm_openllm",
+     "label": "OpenLLM",
+     "backendType": "openllm-container",
+     "composeService": "llm_openllm",
+     "composeProfile": "openllm",
+     "ports": "8082:3000",
+     "controllable": false,
+     "checkType": "http",
+     "probePath": "/v1/models",
+     "candidates": [
+      "http://127.0.0.1:1"
+     ],
+     "disabledReason": "OPENLLM_ENABLED=false",
+     "running": false,
+     "status": "disabled",
+     "resolvedUrl": null
+    },
+    "tool_content_gen": {
+     "key": "tool_content_gen",
+     "label": "Content Gen",
+     "backendType": "mcp",
+     "composeService": "tool-content-gen",
+     "composeProfile": "tools",
+     "ports": "3200:3200",
+     "controllable": true,
+     "checkType": "http",
+     "probePath": "/health",
+     "candidates": [
+      "http://127.0.0.1:1"
+     ],
+     "running": false,
+     "status": "unavailable",
+     "resolvedUrl": "http://127.0.0.1:1"
+    },
+    "tool_website": {
+     "key": "tool_website",
+     "label": "Website Agent",
+     "backendType": "mcp",
+     "composeService": "tool-website",
+     "composeProfile": "tools",
+     "ports": "3201:3201",
+     "controllable": true,
+     "checkType": "http",
+     "probePath": "/health",
+     "candidates": [
+      "http://127.0.0.1:1"
+     ],
+     "running": false,
+     "status": "unavailable",
+     "resolvedUrl": "http://127.0.0.1:1"
+    }
+   }
+  },
+  "startNemoclaw": 200,
+  "stopOllama": 200,
+  "restartWebsite": 200,
+  "startBbDisabled": 400
+ },
+ "composeCalls": [
+  "compose -f <CONFIG>/docker-compose.yml --project-directory <CONFIG> --profile sandbox up -d nemoclaw",
+  "compose -f <CONFIG>/docker-compose.yml --project-directory <CONFIG> stop ollama",
+  "compose -f <CONFIG>/docker-compose.yml --project-directory <CONFIG> --profile tools restart tool-website"
+ ],
+ "helpers": {
+  "prompt": [
+   {
+    "handled": true,
+    "blocked": true,
+    "classification": {
+     "category": "blocked",
+     "reason": "empty_message"
+    },
+    "response": "Please enter a message before sending."
+   },
+   {
+    "handled": true,
+    "blocked": true,
+    "classification": {
+     "category": "blocked",
+     "reason": "message_too_long"
+    },
+    "response": "Your message is too long (4001 chars). Please keep it under 4000 characters."
+   },
+   {
+    "handled": true,
+    "blocked": false,
+    "classification": {
+     "category": "safe",
+     "reason": "handler_safety"
+    },
+    "response": "Safety mode: strict. Endpoint: primary. Model: llama3.2:3b"
+   },
+   {
+    "handled": true,
+    "blocked": false,
+    "classification": {
+     "category": "safe",
+     "reason": "handler_bb_health_disabled"
+    },
+    "response": "Blackboard MCP is disabled. Set BB_MCP_ENABLED=true to enable bb-mcp checks and proxy routes."
+   },
+   {
+    "handled": true,
+    "blocked": false,
+    "classification": {
+     "category": "safe",
+     "reason": "handler_nemoclaw_health"
+    },
+    "response": "NemoClaw check failed: connect ECONNREFUSED 127.0.0.1:1"
+   },
+   {
+    "handled": false,
+    "blocked": false,
+    "message": "hello"
+   }
+  ],
+  "coerce": [
+   "llama3.2:1b",
+   "llama3.2:1b",
+   "llama3.2:1b",
+   "ai/qwen",
+   "mistral"
+  ],
+  "choose": [
+   "qwen:latest",
+   "b",
+   "a",
+   null
+  ],
+  "normalizeModel": "qwen",
+  "inList": [
+   true,
+   false,
+   false
+  ],
+  "taskExperience": [
+   "developer",
+   "research"
+  ],
+  "status": [
+   "pending",
+   "completed",
+   null
+  ],
+  "priority": [
+   "medium",
+   "urgent",
+   null
+  ]
+ },
+ "prepare": {
+  "exact": {
+   "result": {
+    "llmUrl": "<FAKE_LLM>",
+    "apiStyle": "ollama",
+    "modelResolution": {
+     "adjusted": false,
+     "model": "llama3.2:3b"
+    }
+   },
+   "session": {
+    "id": "s1",
+    "userId": "u",
+    "experience": "developer",
+    "llmUrl": "<FAKE_LLM>",
+    "endpoint": "primary",
+    "model": "llama3.2:3b"
+   },
+   "touched": false
+  },
+  "latestSuffix": {
+   "result": {
+    "llmUrl": "<FAKE_LLM>",
+    "apiStyle": "ollama",
+    "modelResolution": {
+     "adjusted": true,
+     "reason": "normalized_match",
+     "model": "qwen:latest"
+    }
+   },
+   "session": {
+    "id": "s1",
+    "userId": "u",
+    "experience": "developer",
+    "llmUrl": "<FAKE_LLM>",
+    "endpoint": "primary",
+    "model": "qwen:latest"
+   },
+   "touched": true
+  },
+  "fallbackModel": {
+   "result": {
+    "llmUrl": "<FAKE_LLM>",
+    "apiStyle": "ollama",
+    "modelResolution": {
+     "adjusted": true,
+     "reason": "fallback_available",
+     "model": "other:1b"
+    }
+   },
+   "session": {
+    "id": "s1",
+    "userId": "u",
+    "experience": "developer",
+    "llmUrl": "<FAKE_LLM>",
+    "endpoint": "primary",
+    "model": "other:1b"
+   },
+   "touched": true
+  },
+  "noModels": {
+   "result": {
+    "llmUrl": "http://127.0.0.1:1/engines/v1",
+    "apiStyle": "openai",
+    "modelResolution": {
+     "adjusted": false,
+     "reason": "no_models"
+    }
+   },
+   "session": {
+    "id": "s1",
+    "userId": "u",
+    "experience": "developer",
+    "llmUrl": "http://127.0.0.1:1/engines/v1",
+    "endpoint": "docker_runner",
+    "model": "ai/qwen3-coder:latest"
+   },
+   "touched": true
+  },
+  "noModelsSafechat": {
+   "result": {
+    "llmUrl": "<FAKE_LLM>",
+    "apiStyle": "ollama",
+    "modelResolution": {
+     "adjusted": false,
+     "reason": "no_models"
+    }
+   },
+   "session": {
+    "id": "s1",
+    "userId": "u",
+    "experience": "safechat",
+    "llmUrl": "<FAKE_LLM>",
+    "endpoint": "primary",
+    "model": "gone"
+   },
+   "touched": false
+  }
+ },
+ "startup": [
+  {
+   "level": {
+    "timestamp": "<TIME>",
+    "level": "info",
+    "eventType": "tracing_disabled",
+    "message": "OpenTelemetry tracing disabled via OTEL_ENABLED env var"
+   }
+  },
+  {
+   "level": "info",
+   "eventType": "auth_bootstrap_created",
+   "principalId": "superadmin"
+  },
+  {
+   "level": "info",
+   "eventType": "auth_store_ready",
+   "store": "memory",
+   "bootstrap": "created"
+  },
+  {
+   "level": "info",
+   "eventType": "plugins_loaded",
+   "dir": "<DASHBOARD>/config/plugins",
+   "loaded": 2,
+   "enabled": 0,
+   "failed": 0,
+   "names": [
+    "example-echo",
+    "tokeneconomizer"
+   ]
+  },
+  {
+   "level": "info",
+   "eventType": "server_started",
+   "host": "127.0.0.1",
+   "endpoints": {
+    "primary": "<FAKE_LLM>",
+    "docker_runner": "http://127.0.0.1:1/engines/v1",
+    "glm_flash": "http://127.0.0.1:1/engines/v1",
+    "openllm": "http://127.0.0.1:1",
+    "ninerouter": "http://127.0.0.1:1"
+   },
+   "nemoClawUrl": "http://127.0.0.1:1",
+   "bbMcpEnabled": false,
+   "bbMcpUrl": "http://127.0.0.1:1",
+   "websocketPath": "/ws/events"
+  },
+  {
+   "level": "warn",
+   "eventType": "docker_runner_unreachable",
+   "url": "http://127.0.0.1:1/engines/v1",
+   "hint": "Enable Docker Desktop Model Runner or set DOCKER_RUNNER_URL in .env"
+  }
+ ],
+ "ws": {
+  "admin": "hello",
+  "badOrigin": "Unexpected server response: 403"
+ },
+ "dispatch": {
+  "status": "completed",
+  "sessionIdShape": true,
+  "llmModel": "llama3.2:3b",
+  "llmRoles": [
+   "system",
+   "user"
+  ],
+  "llmToolCount": 0,
+  "snapshotted": true
+ },
+ "shutdown": {
+  "code": 0,
+  "signal": null
+ }
+}

@@ -54,7 +54,7 @@ try {
       ENDPOINT_STORE_PATH: join(testDataDir, `${f}.endpoints.json`),
     };
     try {
-      execFileSync(process.execPath, args, { stdio: 'inherit', env });
+      execFileSync(process.execPath, args, { stdio: 'inherit', env, timeout: 300_000 });
       passed++;
     } catch {
       failed++;
