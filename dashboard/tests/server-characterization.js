@@ -8,7 +8,7 @@
  * intended behaviour change:  CHAR_RECORD=1 node tests/server-characterization.js
  */
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import { tmpdir } from 'node:os';
@@ -63,12 +63,14 @@ for (const key of [
   'PRIMARY_LLM_MODEL', 'OPENLLM_ENABLED', 'BB_MCP_ENABLED', 'HOST', 'PORT',
   'AGENT_BOARD_ENABLE_TMUX', 'NINEROUTER_API_KEY', 'TOOL_CALL_TIMEOUT_MS', 'OTEL_ENABLED',
 ]) delete process.env[key];
+process.chdir(work); // dotenv reads .env from here, so a developer's file is never picked up
 Object.assign(process.env, {
   NODE_ENV: 'test',
   DATABASE_URL: '',
   AGENT_DASHBOARD_DISABLE_LISTEN: '1',
   DASHBOARD_TOKEN: GATE_TOKEN,
   MP_BOOTSTRAP_TOKEN: ADMIN_TOKEN,
+  DOCKER_ENV_FILE: join(work, 'absent.env'),
   PRIMARY_LLM_URL: FAKE,
   PRIMARY_LLM_URL_CANDIDATES: `not-a-url, ${FAKE}/ ,${FAKE}`,
   DOCKER_RUNNER_URL: `${DEAD}/engines/v1`,
@@ -88,6 +90,8 @@ const record = {};
 
 function scrub(value) {
   const text = JSON.stringify(value)
+    // Ids go first: the fake port's digits can also occur inside a timestamp.
+    .replace(/(sess|task|evt|wh)_[a-z0-9_]*\d{10,}[a-z0-9_]*/gi, '$1_<ID>')
     .split(FAKE).join('<FAKE_LLM>')
     .split(FAKE_PORT).join('<FAKE_PORT>')
     .split(work).join('<WORK>')
@@ -95,9 +99,23 @@ function scrub(value) {
     .split(`${COMPOSE_DIR}/.env`).join('<CONFIG>/.env')
     .split(`--project-directory ${COMPOSE_DIR} `).join('--project-directory <CONFIG> ')
     .split(DASHBOARD_DIR).join('<DASHBOARD>')
-    .replace(/\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z/g, '<TIME>')
-    .replace(/(sess|task|evt|wh)_[a-z0-9_]*\d{10,}[a-z0-9_]*/gi, '$1_<ID>');
+    .replace(/\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z/g, '<TIME>');
   return JSON.parse(text);
+}
+
+// ---- .env loading: a real file in the working directory reaches the config ----------------
+{
+  const envDir = join(work, 'dotenv');
+  mkdirSync(envDir);
+  writeFileSync(join(envDir, '.env'), 'PORT=45678\nWEBHOOK_SECRET=from-dotenv-file\n');
+  const configUrl = new URL('../modules/server/config.js', import.meta.url).href;
+  const env = { ...process.env };
+  delete env.PORT;
+  delete env.WEBHOOK_SECRET;
+  const out = execFileSync(process.execPath, ['--input-type=module', '-e',
+    `const c = await import(${JSON.stringify(configUrl)}); console.log(JSON.stringify([c.PORT, c.WEBHOOK_SECRET]));`,
+  ], { cwd: envDir, env, encoding: 'utf8', timeout: 30000 });
+  assert.deepEqual(JSON.parse(out.trim().split('\n').at(-1)), ['45678', 'from-dotenv-file']);
 }
 
 const server = await import('../server.js');
@@ -142,6 +160,7 @@ function call(path, { method = 'GET', headers = {}, body, port = PORT } = {}) {
       });
     });
     req.on('error', (e) => done({ status: 0, headers: {}, data: e.code }));
+    req.setTimeout(15000, () => req.destroy(Object.assign(new Error('timed out'), { code: 'ETIMEDOUT' })));
     req.end(body);
   });
 }
@@ -274,13 +293,21 @@ await new Promise(r => free.listen(0, '127.0.0.1', r));
 const childPort = free.address().port;
 await new Promise(r => free.close(r));
 
-const child = spawn(process.execPath, ['server.js'], {
-  cwd: DASHBOARD_DIR,
+const child = spawn(process.execPath, [join(DASHBOARD_DIR, 'server.js')], {
+  cwd: work,
   env: { ...process.env, AGENT_DASHBOARD_DISABLE_LISTEN: '', PORT: String(childPort), SESSION_SNAPSHOT_PATH: join(work, 'child-sessions.json') },
 });
 let output = '';
-child.stdout.on('data', c => { output += c; });
-child.stderr.on('data', c => { output += c; });
+const lines = []; // complete lines only; a chunk can end mid-line
+for (const stream of [child.stdout, child.stderr]) {
+  let partial = '';
+  stream.on('data', c => {
+    output += c;
+    const parts = (partial + c).split('\n');
+    partial = parts.pop();
+    lines.push(...parts);
+  });
+}
 const exited = new Promise(r => child.on('exit', (code, signal) => r({ code, signal })));
 async function until(fn, label, ms = 30000) {
   const end = Date.now() + ms;
@@ -293,12 +320,14 @@ async function until(fn, label, ms = 30000) {
 }
 const socket = (headers) => new Promise((done) => {
   const ws = new WebSocket(`ws://127.0.0.1:${childPort}/ws/events`, { headers });
-  ws.once('message', m => { const msg = JSON.parse(m); ws.close(); done(msg.type); });
-  ws.once('error', e => done(e.message));
+  const timer = setTimeout(() => { ws.terminate(); done('timed out'); }, 15000);
+  const settle = (value) => { clearTimeout(timer); done(value); };
+  ws.once('message', m => { const msg = JSON.parse(m); ws.close(); settle(msg.type); });
+  ws.once('error', e => settle(e.message));
 });
 
 try {
-  const events = () => output.split('\n').filter(l => l.startsWith('{')).map(l => JSON.parse(l));
+  const events = () => lines.filter(l => l.startsWith('{')).map(l => JSON.parse(l));
   await until(() => events().some(e => e.eventType === 'docker_runner_unreachable'), 'startup');
   record.startup = events()
     .filter(e => e.eventType !== 'api_request')
@@ -321,7 +350,10 @@ try {
     llmToolCount: llmRequests.at(-1)?.tools?.length ?? 0,
   };
   child.kill('SIGTERM');
-  record.shutdown = await exited;
+  record.shutdown = await Promise.race([
+    exited,
+    new Promise((_, fail) => setTimeout(() => fail(new Error(`server did not exit\n${output}`)), 20000).unref()),
+  ]);
   const snapshot = readFileSync(join(work, 'child-sessions.json'), 'utf8');
   record.dispatch.snapshotted = snapshot.includes('[task] characterize the task runner dispat');
 } finally {
@@ -330,7 +362,7 @@ try {
 }
 
 const actual = scrub(record);
-if (process.env.CHAR_RECORD) {
+if (process.env.CHAR_RECORD === '1') {
   mkdirSync(dirname(FIXTURE), { recursive: true });
   writeFileSync(FIXTURE, `${JSON.stringify(actual, null, 1)}\n`);
   console.log(`recorded ${FIXTURE}`);

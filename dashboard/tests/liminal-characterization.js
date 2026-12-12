@@ -89,8 +89,12 @@ globalThis.window = { devicePixelRatio: 3 };
 globalThis.document = { createElement: (tag) => { assert.equal(tag, 'canvas'); return fakeCanvas(); } };
 
 let frames = [];
-globalThis.requestAnimationFrame = (fn) => { frames.push(fn); return frames.length; };
-globalThis.cancelAnimationFrame = (id) => log.push(['cancelAnimationFrame', id]);
+let frameId = 0;
+globalThis.requestAnimationFrame = (fn) => { fn.id = ++frameId; frames.push(fn); return fn.id; };
+globalThis.cancelAnimationFrame = (id) => {
+  log.push(['cancelAnimationFrame', id]);
+  frames = frames.filter(fn => fn.id !== id);
+};
 let resize;
 globalThis.ResizeObserver = class {
   constructor(fn) { resize = fn; }
@@ -179,7 +183,7 @@ const spy = (name) => (...args) => calls.push([name, ...args]);
 const sessions = Array.from({ length: 12 }, (_, i) => ({
   id: `s${i + 1}`,
   name: i === 4 ? '' : `Session ${i + 1}`,
-  endpoint: ['primary', 'ninerouter', 'multi', 'docker_runner', 'missing'][i % 5],
+  endpoint: ['primary', '9router', 'multi', 'docker_runner', 'missing'][i % 5],
   experience: ['safechat', 'research', 'code', 'creative', 'unknown'][i % 5],
   messageCount: i,
   updatedAt: i % 4 === 0 ? null : '2026-01-15T12:00:00Z',
@@ -193,16 +197,16 @@ const props = {
   dockerStatus: { endpoints: {
     primary: { backendType: 'ollama-container', model: 'llama3.2:3b', resolvedUrl: 'http://ollama', live: true },
     docker_runner: { backendType: 'docker-runner', model: 'ai/qwen:latest', live: false },
-    ninerouter: { type: 'custom', defaultModel: 'MAX', live: true },
+    '9router': { type: 'custom', defaultModel: 'MAX', live: true },
     box_local_20128: { backendType: 'custom' },
     multi: { backendType: 'openai', models: ['org/alpha:1', 'beta'], model: 'beta' },
     myollama: { backendType: 'ollama', model: 'tiny' },
     spare: { backendType: 'ollama-container', live: false },
   } },
   sessions,
-  allEndpointMeta: { primary: { label: 'Primary' }, ninerouter: { label: '9router', backendBadge: 'router' }, multi: { backendType: 'openai' } },
-  selectableEndpointKeys: ['primary', 'docker_runner', 'ninerouter', 'box_local_20128', 'multi', 'myollama', 'spare'],
-  knownModels: [{ epKey: 'ninerouter', id: 'MAX' }, { endpoint: 'ninerouter', name: 'FAST' }, { epKey: 'other', id: 'x' }],
+  allEndpointMeta: { primary: { label: 'Primary' }, '9router': { label: '9router', backendBadge: 'router' }, multi: { backendType: 'openai' } },
+  selectableEndpointKeys: ['primary', 'docker_runner', '9router', 'box_local_20128', 'multi', 'myollama', 'spare'],
+  knownModels: [{ epKey: '9router', id: 'MAX' }, { endpoint: '9router', name: 'FAST' }, { epKey: 'other', id: 'x' }],
   runningServices: 2,
   totalServices: 3,
   wsConnected: true,
@@ -302,13 +306,19 @@ step(59);
 labelCanvas().calls.length = 0;
 step(1);
 record.sceneLater = sceneSummary();
-record.labels = labelCanvas().calls;
+record.labels = [...labelCanvas().calls];
 
 // resize
 mount.clientWidth = 640;
-mount.clientHeight = 480;
+mount.clientHeight = 400; // a different aspect ratio, so a missing camera update shows
+log.length = 0;
 resize();
-record.resize = [labelCanvas().width, labelCanvas().height, rendered.camera.aspect];
+record.resize = {
+  overlay: [labelCanvas().width, labelCanvas().height],
+  aspect: r3(rendered.camera.aspect),
+  projection: rendered.camera.projectionMatrix.elements.map(r3),
+  renderer: [...log],
+};
 mount.clientWidth = 800;
 mount.clientHeight = 600;
 resize();
@@ -321,7 +331,7 @@ function screenPos(id) {
 }
 record.selections = {};
 const ids = rendered.scene.children.map(o => o.userData.nodeId).filter(Boolean);
-const wanted = ['hub', 'svc_ollama', 'svc_nemoclaw', 'ep_ninerouter', ids.find(i => i.startsWith('model_')), 'sess_s1'];
+const wanted = ['hub', 'svc_ollama', 'svc_nemoclaw', 'ep_9router', ids.find(i => i.startsWith('model_')), 'sess_s1'];
 for (const id of wanted) {
   step(1);
   renderer.listeners.mousemove(screenPos(id));
@@ -349,6 +359,10 @@ controls.autoRotate = false;
 find(tree, 'liminal-panel-close').props.onClick();
 render(props);
 record.closePanel = { panelClosed: !find(tree, 'liminal-panel'), autoRotate: controls.autoRotate };
+renderer.listeners.click(screenPos('hub'));
+render(props);
+assert.ok(find(tree, 'liminal-panel'), 'a node must be selected before clicking empty space');
+controls.autoRotate = false;
 renderer.listeners.click({ clientX: 1, clientY: 1 });
 render(props);
 record.clickEmpty = { panelClosed: !find(tree, 'liminal-panel'), autoRotate: controls.autoRotate };
@@ -368,9 +382,11 @@ record.restyle = { effects: restyleEffects, sameScene: rendered.scene === scene,
 
 // topology change: cleanup then rebuild
 log.length = 0;
-frames = [];
+const oldFrames = [...frames];
+assert.ok(oldFrames.length, 'the running scene should have a frame queued');
 render({ ...restarted, sessions: sessions.slice(1) });
 const rebuildEffects = flushEffects();
+assert.ok(oldFrames.every(fn => !frames.includes(fn)), 'cleanup left an old animation frame queued');
 step(3);
 record.rebuild = { effects: rebuildEffects, log: [...log], scene: sha(sceneSummary()), objects: rendered.scene.children.length };
 
@@ -391,7 +407,7 @@ step(2);
 record.empty = { tree: describe(tree, {}), scene: sha(sceneSummary()), objects: rendered.scene.children.length };
 
 const actual = JSON.parse(JSON.stringify(record));
-if (process.env.CHAR_RECORD) {
+if (process.env.CHAR_RECORD === '1') {
   mkdirSync(dirname(FIXTURE), { recursive: true });
   writeFileSync(FIXTURE, `${JSON.stringify(actual)}\n`);
   console.log(`recorded ${FIXTURE}`);
