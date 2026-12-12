@@ -127,7 +127,7 @@ function parseCidr(text) {
  * Parse a comma-separated list of host[:port] or CIDR entries. Invalid entries
  * are dropped. Returns { hosts: [{host, port}], cidrs: [{cidr, port}] }.
  */
-export function parseAllowList(raw) {
+export function parseAllowList(raw, onDrop = () => {}) {
   const list = { hosts: [], cidrs: [] };
   for (const item of String(raw || '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean)) {
     let host = item;
@@ -139,20 +139,22 @@ export function parseAllowList(raw) {
     } else if (!item.includes('/') && (item.match(/:/g) || []).length === 1) {
       [host, port] = item.split(':');
     }
-    if (port !== null && !(/^\d+$/.test(port) && Number(port) > 0 && Number(port) <= 65535)) continue;
+    if (port !== null && !(/^\d+$/.test(port) && Number(port) > 0 && Number(port) <= 65535)) { onDrop(item); continue; }
     port = port === null ? null : Number(port);
     const cidr = parseCidr(host);
     if (cidr) list.cidrs.push({ cidr, port });
     else {
       host = host.replace(/\.$/, ''); // absolute form: match how URL hostnames are normalised
       if (/^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$/.test(host) && !host.includes('/')) list.hosts.push({ host, port });
+      else onDrop(item);
     }
   }
   return list;
 }
 
 // Read once at startup.
-const ENV_ALLOW_LIST = parseAllowList(process.env.DASHBOARD_ENDPOINT_ALLOW_HOSTS);
+const ENV_ALLOW_LIST = parseAllowList(process.env.DASHBOARD_ENDPOINT_ALLOW_HOSTS,
+  (item) => console.warn(`[endpoint-guard] ignoring invalid DASHBOARD_ENDPOINT_ALLOW_HOSTS entry: ${item}`));
 
 function isAllowlisted(allowList, hostname, port, addr) {
   const portOk = (p) => p === null || p === port;

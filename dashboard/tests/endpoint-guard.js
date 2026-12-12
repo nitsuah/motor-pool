@@ -53,6 +53,11 @@ assert.ok(await check('http://user:pw@127.0.0.1/'), 'embedded credentials refuse
 
 // allowlist
 const allow = parseAllowList('192.168.1.20:11434, 10.8.0.0/16, [fd12:3456::1], lan-box.internal:8080, bogus/99, :::');
+{
+  const dropped = [];
+  parseAllowList('ok.lan, bogus/99, bad_host, x:99999', (i) => dropped.push(i));
+  assert.deepEqual(dropped, ['bogus/99', 'bad_host', 'x:99999'], 'invalid allowlist entries are reported');
+}
 assert.equal(await check('http://192.168.1.20:11434', { allowList: allow }), null, 'allowlisted host:port allowed');
 assert.ok(await check('http://192.168.1.20:9999', { allowList: allow }), 'other port on allowlisted host refused');
 assert.ok(await check('http://192.168.1.21:11434', { allowList: allow }), 'neighbour host refused');

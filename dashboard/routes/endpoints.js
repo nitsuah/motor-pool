@@ -52,7 +52,7 @@ export function createEndpointsRouter({ LLM_CONFIG, logStructured, guardOptions,
     if (RESERVED_KEYS.has(key) || isBuiltinEndpointKey(key)) {
       return res.status(400).json({ success: false, error: `"${key}" is a reserved or built-in key` });
     }
-    const urlError = (await resolveEndpointTarget(url, guardOptions)).error;
+    const urlError = (await resolveEndpointTarget(url, { ...guardOptions, signal: AbortSignal.timeout(5000) })).error;
     if (urlError) return res.status(400).json({ success: false, error: urlError });
     if (apiStyle && !VALID_API_STYLES.has(apiStyle)) {
       return res.status(400).json({ success: false, error: `apiStyle must be one of: ${[...VALID_API_STYLES].join(', ')}` });
