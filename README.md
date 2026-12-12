@@ -380,6 +380,8 @@ With the overlay applied:
 - `POST /api/config/endpoints` — Register a runtime endpoint (`{ key, url, name, apiStyle, defaultModel, apiKey }`)
 - `DELETE /api/config/endpoints/:key` — Remove a runtime endpoint (built-ins cannot be removed)
 
+Endpoint targets are checked when saved and again on each `/api/proxy-models` call: the host is resolved, every address must pass, and the request connects to the checked address. Loopback (`127.0.0.0/8`, `::1`, `localhost`) is always allowed. Private and LAN ranges (`10/8`, `172.16/12`, `192.168/16`, `100.64/10`, `fc00::/7`, and their IPv4-mapped IPv6 forms) are refused unless listed in `DASHBOARD_ENDPOINT_ALLOW_HOSTS`, a comma-separated list of `host[:port]` or CIDR entries read once at startup (see `.env.example`). Metadata and link-local addresses are always refused.
+
 ### Product Surface
 
 - `GET /api/experiences` — List available experience configs

@@ -1,10 +1,12 @@
 /**
  * Input validation for the BYOK endpoint registry: keys and URLs must be
- * strings, and metadata/link-local hosts are refused.
+ * strings, and metadata, link-local and private LAN hosts are refused.
  */
 import assert from 'node:assert/strict';
 
 process.env.AGENT_DASHBOARD_DISABLE_LISTEN = '1';
+// Default-policy assertions must not depend on a deployment allowlist.
+process.env.DASHBOARD_ENDPOINT_ALLOW_HOSTS = '';
 const { app } = await import('../server.js');
 const server = app.listen(0);
 const base = `http://127.0.0.1:${server.address().port}`;
@@ -33,11 +35,19 @@ try {
     'http://100.100.100.200/',
     'http://0.0.0.0:8080',
     'http://[fe80::1]/',
+    // private / LAN ranges are refused unless allowlisted
+    'http://10.0.0.5:11434',
+    'http://172.16.4.2:11434',
+    'http://192.168.1.20:11434',
+    'http://100.100.5.3:11434',
+    'http://[fd12:3456::1]/',
+    'http://[::ffff:192.168.1.20]/',
+    'http://[::ffff:10.0.0.5]:11434',
   ]) {
     assert.equal(await post({ key: 'meta_probe', url }), 400, `${url} refused`);
   }
 
-  for (const url of ['http://127.0.0.1:11434', 'http://192.168.1.20:11434', 'http://100.100.5.3:11434', 'https://api.example.com']) {
+  for (const url of ['http://127.0.0.1:11434', 'http://localhost:11434', 'http://[::1]:11434']) {
     assert.equal(await post({ key: 'local_ok', url }), 200, `${url} accepted`);
   }
   await fetch(`${base}/api/config/endpoints/local_ok`, { method: 'DELETE' });
