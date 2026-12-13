@@ -7,6 +7,8 @@ process.env.AGENT_DASHBOARD_DISABLE_LISTEN = '1';
 
 const probeKey = 'zz_fallback_probe';
 
+// Test runs in its own process via Docker (see package.json test script), so global
+// module state mutations are isolated. No vitest parallelism concerns.
 try {
   // Add a test-only openai endpoint
   LLM_CONFIG[probeKey] = {
