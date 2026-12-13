@@ -23,5 +23,7 @@ describe('content-gen setup args security', () => {
 
   it('setup.ps1 reads API keys from process environment', () => {
     assert.match(setupPs1, /GetEnvironmentVariable\('PEXELS_API_KEY'\)/);
+    assert.match(setupPs1, /GetEnvironmentVariable\('GEMINI_API_KEY'\)/);
+    assert.match(setupPs1, /GetEnvironmentVariable\('ANTHROPIC_API_KEY'\)/);
   });
 });
