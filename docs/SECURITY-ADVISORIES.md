@@ -4,7 +4,7 @@
 
 Verified 2026-12-13 against `master` at `744f8b8`. This covers the 22 repository security advisories published between 2026-10-25 and 2026-12-12: the CodeRabbit scan of revision `ff3ec5d5ce` and the 2026-10-28 inventory pass.
 
-**Result:** every advisory is fixed in code on `master`. Each one has a regression test except GHSA-f5q4 and GHSA-7wjq, which get theirs in #350. Five small residual hardening items are tracked as imp issues (#338, #339, #347, #348, #349). None of them reopens an advisory.
+**Result:** every advisory is fixed in code on `master`, with one qualification for GHSA-c8q5. That one is fixed only when shell commands go to the exec worker (`WORKSPACE_EXEC_URL` set, as Compose does). With `WORKSPACE_EXEC=1` and `WORKSPACE_EXEC_URL` unset (a run outside Compose), agent commands still run inside the dashboard process as the dashboard user. #348 refuses that path only under `NODE_ENV=production`, so a non-production run outside Compose keeps the exposure. Each advisory has a regression test except GHSA-f5q4 and GHSA-7wjq, which get theirs in #350. Five small residual hardening items are tracked as imp issues (#338, #339, #347, #348, #349). Apart from that GHSA-c8q5 path, none of them reopens an advisory.
 
 ## How it was verified
 
@@ -13,12 +13,14 @@ Verified 2026-12-13 against `master` at `744f8b8`. This covers the 22 repository
 
 | Suite | Result |
 | --- | --- |
-| 39 dashboard test files (listed in the table below), each run as `node --import ./scripts/test-env.mjs tests/<file>` | 39 / 39 pass |
+| 39 dashboard test files (listed in the table below), each run as `node --import ./scripts/test-env.mjs tests/<file>` in a throwaway container with no data volume and no `DATABASE_URL` ² | 39 / 39 pass |
 | Root vitest: `test/mcp-auth`, `test/postgres-compose`, `test/website-output-path`, `test/tokeneconomizer-auth` | 36 / 36 pass ¹ |
 | `tools/exec-worker/tests/server.test.mjs` | 11 / 11 pass |
 | `test/invoice.Tests.ps1` | all checks pass |
 
 ¹ On a Windows checkout with `core.autocrlf=true`, one test in `test/mcp-auth.test.mjs` fails: its regex expects `\n` and the checked-out compose file has CRLF endings. It passes on an LF checkout, as in CI. Tolerating `\r?\n` there would make it pass on both.
+
+² Some of these files write to the endpoint store. `byok-endpoints.js`, for example, adds and then deletes a `test_claude` endpoint. Never run them against a live install. On a host, use `npm run test:unit` from `dashboard/`, which gives each file its own temporary `ENDPOINT_STORE_PATH` and an empty `DATABASE_URL`. To run a single file by hand, set both yourself, for example `ENDPOINT_STORE_PATH=$(mktemp -d)/endpoints.json DATABASE_URL= node --import ./scripts/test-env.mjs tests/<file>`.
 
 ## Advisories
 
@@ -40,7 +42,7 @@ Verified 2026-12-13 against `master` at `744f8b8`. This covers the 22 repository
 | [GHSA-7wjq-rgjg-fv62](https://github.com/nitsuah/motor-pool/security/advisories/GHSA-7wjq-rgjg-fv62) | medium | website `runPs1` reaches a shell | `execFile('pwsh', ['-File', script, ...argv])`, colon-bound params | None yet: #350 |
 | [GHSA-84jc-m65g-4p74](https://github.com/nitsuah/motor-pool/security/advisories/GHSA-84jc-m65g-4p74) | medium | Workspace routes follow symlinks | `resolveWorkspacePath` + lstat/realpath containment, `O_NOFOLLOW` opens via `workspace-fs.js` | `workspace-symlink-containment.js`, `workspace-symlink-final.js`, `workspace-fd-verify.js`, `workspace-root.js` |
 | [GHSA-82rh-5jhx-wj74](https://github.com/nitsuah/motor-pool/security/advisories/GHSA-82rh-5jhx-wj74) | medium | Agent file tools follow symlinks | `openInside` / `mkdirInside` / `readdirInside` (`workspace-fs.js`) | `agent-tools-unit.js`, `workspace-artifacts-containment.js`, `workspace-sandbox.js` |
-| [GHSA-c8q5-vqwf-8rgm](https://github.com/nitsuah/motor-pool/security/advisories/GHSA-c8q5-vqwf-8rgm) | medium | Agent shell shares the dashboard's identity | Compose sends commands to the `exec-worker` container (separate identity, workspace-only mount, own token); exec is opt-in | `workspace-exec-worker.js`, `tools/exec-worker/tests/server.test.mjs`. Outside compose: #348 |
+| [GHSA-c8q5-vqwf-8rgm](https://github.com/nitsuah/motor-pool/security/advisories/GHSA-c8q5-vqwf-8rgm) | medium | Agent shell shares the dashboard's identity | Compose sends commands to the `exec-worker` container (separate identity, workspace-only mount, own token); exec is opt-in | `workspace-exec-worker.js`, `tools/exec-worker/tests/server.test.mjs`. Outside Compose, commands still run in-process; #348 refuses that under `NODE_ENV=production` only |
 | [GHSA-f5q4-j549-8gf9](https://github.com/nitsuah/motor-pool/security/advisories/GHSA-f5q4-j549-8gf9) | low | Availability fallback ignores endpoint policy | `getAvailabilityFallbackEndpoint` filters by experience and demo policy, and keeps the session endpoint when nothing qualifies | `review-blockers.js` (policy only). Dedicated test: #350 |
 | [GHSA-2vx8-6m8h-j7hj](https://github.com/nitsuah/motor-pool/security/advisories/GHSA-2vx8-6m8h-j7hj) | low | Cleared messages come back after restart | `DELETE /:id/messages` persists the snapshot before replying, and returns 500 on failure | `session-clear-persist.js` |
 | [GHSA-63jv-3xmv-c3v8](https://github.com/nitsuah/motor-pool/security/advisories/GHSA-63jv-3xmv-c3v8) | low | `DATABASE_SSL` disables cert checks | `rejectUnauthorized: true`; `DATABASE_SSL_CA` option; `DATABASE_SSL_INSECURE` is dev-only and ignored in production | `persistence-ssl.js` |
