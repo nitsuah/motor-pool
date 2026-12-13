@@ -118,7 +118,7 @@ export function coerceModelForEndpoint(endpoint, requestedModel) {
 
 // Only endpoints the session is allowed to use (its experience policy, and the public-demo
 // policy when enabled) are candidates; with none, the session keeps its endpoint.
-function getAvailabilityFallbackEndpoint(session) {
+export function getAvailabilityFallbackEndpoint(session) {
   const experience = resolveRequestedExperience(session?.experience);
   const permitted = (key) => isEndpointAllowed(experience, key)
     && (!PUBLIC_DEMO_MODE || isEndpointAllowed(DEMO_EXPERIENCE, key));

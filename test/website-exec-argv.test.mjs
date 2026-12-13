@@ -1,0 +1,20 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { describe, it } from 'vitest';
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
+const raw = readFileSync(join(__dirname, '..', 'tools', 'website', 'server.js'), 'utf8');
+
+describe('website exec argv hardening', () => {
+  it('does not use exec() or execAsync() or shell: true', () => {
+    assert.doesNotMatch(raw, /\bexec\(/);
+    assert.doesNotMatch(raw, /execAsync/);
+    assert.doesNotMatch(raw, /shell:\s*true/);
+  });
+
+  it('uses execFileAsync with pwsh and -File', () => {
+    assert.match(raw, /execFileAsync\(\s*'pwsh',\s*\['-File'/);
+  });
+});
