@@ -164,13 +164,13 @@ function buildServer() {
       anthropic_key: z.string().optional().describe('Anthropic API key'),
     },
     async ({ pexels_key, gemini_key, anthropic_key }) => {
-      const args = [];
-      if (pexels_key)    args.push(`-PexelsKey:${pexels_key}`);
-      if (gemini_key)    args.push(`-GeminiKey:${gemini_key}`);
-      if (anthropic_key) args.push(`-AnthropicKey:${anthropic_key}`);
+      const keyEnv = {};
+      if (pexels_key)    keyEnv.PEXELS_API_KEY = pexels_key;
+      if (gemini_key)    keyEnv.GEMINI_API_KEY = gemini_key;
+      if (anthropic_key) keyEnv.ANTHROPIC_API_KEY = anthropic_key;
       const { stdout, stderr } = await execFileAsync(
-        'pwsh', ['-File', join(SCRIPTS_DIR, 'setup.ps1'), ...args],
-        { timeout: 120_000 }
+        'pwsh', ['-File', join(SCRIPTS_DIR, 'setup.ps1')],
+        { timeout: 120_000, env: { ...process.env, ...keyEnv } }
       );
       return { content: [{ type: 'text', text: stdout + (stderr ? `\nSTDERR: ${stderr}` : '') }] };
     }
