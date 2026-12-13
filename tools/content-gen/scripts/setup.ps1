@@ -29,10 +29,10 @@ if (Test-Path $envFile) {
     Write-Warn "No .env file found at $envFile"
 }
 
-# .env wins, CLI overrides .env
-if (-not $PexelsKey)    { $PexelsKey    = $env['PEXELS_API_KEY'] ?? $env['PEXEL_API_KEY'] ?? "" }
-if (-not $GeminiKey)    { $GeminiKey    = $env['GEMINI_API_KEY'] ?? "" }
-if (-not $AnthropicKey) { $AnthropicKey = $env['ANTHROPIC_API_KEY'] ?? "" }
+# Precedence: process env > .env file > CLI params (if provided)
+if (-not $PexelsKey)    { $PexelsKey    = [Environment]::GetEnvironmentVariable('PEXELS_API_KEY') ?? $env['PEXELS_API_KEY'] ?? $env['PEXEL_API_KEY'] ?? "" }
+if (-not $GeminiKey)    { $GeminiKey    = [Environment]::GetEnvironmentVariable('GEMINI_API_KEY') ?? $env['GEMINI_API_KEY'] ?? "" }
+if (-not $AnthropicKey) { $AnthropicKey = [Environment]::GetEnvironmentVariable('ANTHROPIC_API_KEY') ?? $env['ANTHROPIC_API_KEY'] ?? "" }
 
 # ── 1. Clone MoneyPrinterTurbo if not already present ────────────────────────
 if (-not (Test-Path $mptDir)) {
