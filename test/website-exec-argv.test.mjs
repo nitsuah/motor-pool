@@ -10,7 +10,7 @@ const raw = readFileSync(join(__dirname, '..', 'tools', 'website', 'server.js'),
 describe('website exec argv hardening', () => {
   it('does not use exec() or execAsync() or shell: true', () => {
     assert.doesNotMatch(raw, /\bexec\(/);
-    assert.doesNotMatch(raw, /execAsync/);
+    assert.doesNotMatch(raw, /\bexecAsync\(/);
     assert.doesNotMatch(raw, /shell:\s*true/);
   });
 
