@@ -129,7 +129,7 @@ services:
     profiles:
       - openllm
     ports:
-      - "8082:3000"
+      - "127.0.0.1:8082:3000"
     environment:
       - OPENLLM_MODEL=${OPENLLM_MODEL:-}
       - PORT=3000
@@ -148,7 +148,7 @@ services:
       - sandbox
       - prebuild
     ports:
-      - "9000:8080"
+      - "127.0.0.1:9000:8080"
     command:
       - -c
       - |
@@ -280,7 +280,7 @@ services:
     profiles:
       - bb-mcp
     ports:
-      - "3100:3100"
+      - "127.0.0.1:3100:3100"
     env_file:
       - ../bb-mcp/.env
     environment:
@@ -475,8 +475,8 @@ services:
     profiles:
       - observability
     ports:
-      - "16686:16686"  # Jaeger UI
-      - "4318:4318"    # OTLP/HTTP ingest
+      - "127.0.0.1:16686:16686"  # Jaeger UI
+      - "127.0.0.1:4318:4318"    # OTLP/HTTP ingest ingest
     environment:
       - COLLECTOR_OTLP_ENABLED=true
     healthcheck:
