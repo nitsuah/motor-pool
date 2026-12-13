@@ -23,6 +23,10 @@ try {
   for (const experience of ['safechat', 'developer']) {
     const r = getAvailabilityFallbackEndpoint({ experience });
     assert.ok(r === null || isEndpointAllowed(experience, r), `experience ${experience}: fallback ${r} not allowed`);
+    // Probe endpoint is unrestricted; should be selectable for both experiences
+    assert.ok(r !== null, `experience ${experience}: expected non-null fallback when probe endpoint exists`);
+    assert.ok(r in LLM_CONFIG, `experience ${experience}: fallback ${r} not in LLM_CONFIG`);
+    assert.ok(isEndpointAllowed(experience, r), `experience ${experience}: fallback ${r} not allowed`);
   }
 
   // Assert that getAvailabilityFallbackEndpoint({ experience: 'safechat' }) is not 'docker_runner'
