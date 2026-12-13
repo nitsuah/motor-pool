@@ -15,8 +15,9 @@ describe('website exec argv hardening', () => {
     assert.doesNotMatch(raw, /shell:\s*true/);
   });
 
-  it('uses execFileAsync with pwsh and -File', () => {
+  it('uses execFileAsync with pwsh -File scriptPath ...argv', () => {
     // Quote-agnostic: match execFileAsync('pwsh', ['-File'... or execFileAsync("pwsh", ["-File"...
-    assert.match(raw, /execFileAsync\(\s*["']pwsh["']\s*,\s*\[\s*["']-File["']/);
+    // Also require scriptPath and ...argv in order, so dropping the forwarded caller args fails.
+    assert.match(raw, /execFileAsync\(\s*["']pwsh["']\s*,\s*\[\s*["']-File["']\s*,\s*scriptPath\s*,\s*\.\.\.argv\s*\]/);
   });
 });
