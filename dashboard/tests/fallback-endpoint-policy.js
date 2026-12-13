@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { getAvailabilityFallbackEndpoint } from '../modules/server/llm-resolution.js';
 import { LLM_CONFIG } from '../modules/llm-config.js';
-import { isEndpointAllowed } from '../safety.js';
+import { isEndpointAllowed, EXPERIENCE_CONFIGS } from '../safety.js';
 
 process.env.AGENT_DASHBOARD_DISABLE_LISTEN = '1';
 
@@ -19,19 +19,32 @@ try {
     apiKey: '',
   };
 
-  // For each experience in ['safechat', 'developer']: test getAvailabilityFallbackEndpoint
-  for (const experience of ['safechat', 'developer']) {
-    const r = getAvailabilityFallbackEndpoint({ experience });
-    assert.ok(r === null || isEndpointAllowed(experience, r), `experience ${experience}: fallback ${r} not allowed`);
-    // Probe endpoint is unrestricted; should be selectable for both experiences
-    assert.ok(r !== null, `experience ${experience}: expected non-null fallback when probe endpoint exists`);
-    assert.ok(r in LLM_CONFIG, `experience ${experience}: fallback ${r} not in LLM_CONFIG`);
-    assert.ok(isEndpointAllowed(experience, r), `experience ${experience}: fallback ${r} not allowed`);
-  }
+  // Temporarily allow the probe endpoint for both experiences
+  const originalSafechatEndpoints = EXPERIENCE_CONFIGS.safechat.availableEndpoints;
+  const originalDeveloperEndpoints = EXPERIENCE_CONFIGS.developer.availableEndpoints;
+  EXPERIENCE_CONFIGS.safechat.availableEndpoints = [...originalSafechatEndpoints, probeKey];
+  EXPERIENCE_CONFIGS.developer.availableEndpoints = [...originalDeveloperEndpoints, probeKey];
 
-  // Assert that getAvailabilityFallbackEndpoint({ experience: 'safechat' }) is not 'docker_runner'
+  // Test safechat: should return the probe endpoint (only allowed openai endpoint for safechat)
   const safechatFallback = getAvailabilityFallbackEndpoint({ experience: 'safechat' });
+  assert.equal(safechatFallback, probeKey, 'safechat fallback should be the probe endpoint');
+  assert.ok(isEndpointAllowed('safechat', safechatFallback), 'safechat fallback must be allowed');
   assert.notEqual(safechatFallback, 'docker_runner', 'safechat fallback must not be docker_runner');
+
+  // Test developer: should return an allowed openai endpoint (probe or another)
+  const developerFallback = getAvailabilityFallbackEndpoint({ experience: 'developer' });
+  assert.ok(developerFallback !== null, 'developer fallback should be non-null');
+  assert.ok(isEndpointAllowed('developer', developerFallback), 'developer fallback must be allowed');
+  assert.ok(developerFallback in LLM_CONFIG, 'developer fallback must be in LLM_CONFIG');
+  assert.ok(LLM_CONFIG[developerFallback].apiStyle === 'openai', 'developer fallback must be openai style');
+
+  // Restore original endpoints
+  EXPERIENCE_CONFIGS.safechat.availableEndpoints = originalSafechatEndpoints;
+  EXPERIENCE_CONFIGS.developer.availableEndpoints = originalDeveloperEndpoints;
+
+  // After restore, safechat should have no openai fallback (returns null)
+  const safechatAfterRestore = getAvailabilityFallbackEndpoint({ experience: 'safechat' });
+  assert.equal(safechatAfterRestore, null, 'safechat fallback should be null after probe removed from allowed');
 
   console.log('ok: fallback endpoint policy tests passed');
 } finally {

@@ -15,6 +15,7 @@ describe('website exec argv hardening', () => {
   });
 
   it('uses execFileAsync with pwsh and -File', () => {
-    assert.match(raw, /execFileAsync\(\s*'pwsh',\s*\['-File'/);
+    // Quote-agnostic: match execFileAsync('pwsh', ['-File'... or execFileAsync("pwsh", ["-File"...
+    assert.match(raw, /execFileAsync\(\s*["']pwsh["']\s*,\s*\[\s*["']-File["']/);
   });
 });
