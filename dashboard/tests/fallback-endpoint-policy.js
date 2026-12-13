@@ -6,6 +6,16 @@ import { isEndpointAllowed, EXPERIENCE_CONFIGS } from '../safety.js';
 process.env.AGENT_DASHBOARD_DISABLE_LISTEN = '1';
 
 const probeKey = 'zz_fallback_probe';
+const originalSafechatEndpoints = EXPERIENCE_CONFIGS.safechat.availableEndpoints;
+const originalDeveloperEndpoints = EXPERIENCE_CONFIGS.developer.availableEndpoints;
+
+// Precondition: safechat has no allowed openai endpoint before the probe is added,
+// so the probe is guaranteed to be the only candidate below.
+assert.equal(
+  getAvailabilityFallbackEndpoint({ experience: 'safechat' }),
+  null,
+  'precondition: safechat must have no openai fallback before the probe is added',
+);
 
 // Test runs in its own process via Docker (see package.json test script), so global
 // module state mutations are isolated. No vitest parallelism concerns.
@@ -22,8 +32,6 @@ try {
   };
 
   // Temporarily allow the probe endpoint for both experiences
-  const originalSafechatEndpoints = EXPERIENCE_CONFIGS.safechat.availableEndpoints;
-  const originalDeveloperEndpoints = EXPERIENCE_CONFIGS.developer.availableEndpoints;
   EXPERIENCE_CONFIGS.safechat.availableEndpoints = [...originalSafechatEndpoints, probeKey];
   EXPERIENCE_CONFIGS.developer.availableEndpoints = [...originalDeveloperEndpoints, probeKey];
 
@@ -50,6 +58,9 @@ try {
 
   console.log('ok: fallback endpoint policy tests passed');
 } finally {
+  // Always restore allowed endpoints and remove the test endpoint, even if an assertion failed
+  EXPERIENCE_CONFIGS.safechat.availableEndpoints = originalSafechatEndpoints;
+  EXPERIENCE_CONFIGS.developer.availableEndpoints = originalDeveloperEndpoints;
   // Clean up test endpoint
   delete LLM_CONFIG[probeKey];
   console.log('ok: cleanup complete');
