@@ -34,9 +34,10 @@ llmApp.post('/api/chat', (req, res) => {
     // This provisional text must be reset when a structured tool call follows.
     res.write(`${JSON.stringify({ message: { content: 'Checking ' } })}\n`);
     return setTimeout(() => {
-      res.write(`${JSON.stringify({ message: {
-        content: '', tool_calls: [{ function: { name: selectedTool.name, arguments: selectedTool.args } }],
-      } })}\n`);
+      const toolCall = {
+        message: { content: '', tool_calls: [{ function: { name: selectedTool.name, arguments: selectedTool.args } }] },
+      };
+      res.write(`${JSON.stringify(toolCall)}\n`);
       res.end();
     }, 25);
   }
