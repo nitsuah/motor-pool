@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- CI: bump the Playwright container image to v1.66.0 in the journeys and live-crawl workflows to match the pinned `@playwright/test` 1.66.0 (browser revision mismatch broke the nightly run).
+
 - Docs: `docs/SECURITY-ADVISORIES.md` records the verification of all 22 published security advisories against `master` (fix location and regression tests for each) and the residual hardening issues #337–#339 and #347–#350.
 
 - Endpoint registry: targets are resolved and checked on save and on `/api/proxy-models`, and the request connects to the checked address. Private/LAN ranges now need an entry in the new `DASHBOARD_ENDPOINT_ALLOW_HOSTS` setting (host[:port] or CIDR); loopback is unchanged.
