@@ -3,7 +3,7 @@ import { randomUUID } from 'crypto';
 import { lstatSync, realpathSync, constants as fsConstants } from 'fs';
 import { resolve as resolvePath, dirname, sep } from 'path';
 import { mcpRequest } from './mcp-helpers.js';
-import { shellExecEnabled, execViaWorker } from './exec-flag.js';
+import { shellExecEnabled, execViaWorker, inProcessExecAllowed, IN_PROCESS_EXEC_REFUSED } from './exec-flag.js';
 import { runInExecWorker, execMaxOutputBytes, execTimeoutMs, inProcessExecResult } from './exec-worker-client.js';
 import { openInside, mkdirInside, readdirInside, warnIfPinningOptOut } from './workspace-fs.js';
 import { DEVELOPER_TOOLS, RESEARCH_TOOLS, WEBSITE_AGENT_TOOLS } from './agent-tool-definitions.js';
@@ -181,6 +181,7 @@ export function createAgentHelpers({ WORKSPACE_ROOT, execAsync, TOOL_SERVERS, TO
             return JSON.stringify({ error: err.message });
           }
         }
+        if (!inProcessExecAllowed()) return JSON.stringify({ error: IN_PROCESS_EXEC_REFUSED });
         try {
           const out = await execAsync(String(command), { cwd: WORKSPACE_ROOT, timeout: execTimeoutMs(), shell: true, env: agentShellEnv(), maxBuffer: execMaxOutputBytes() });
           return JSON.stringify(inProcessExecResult(out));
