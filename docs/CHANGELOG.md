@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 - Config: custom LLM endpoints are checked for a well-formed key when loaded; malformed ones are skipped with a warning (#349).
+- Refactor: agent tool definitions moved to `dashboard/modules/agent-tool-definitions.js` (no behavior change; part of #312).
 
 - CI: bump the Playwright container image to v1.66.0 in the journeys and live-crawl workflows to match the pinned `@playwright/test` 1.66.0 (browser revision mismatch broke the nightly run).
 
