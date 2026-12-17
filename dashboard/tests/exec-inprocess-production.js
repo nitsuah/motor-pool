@@ -21,12 +21,12 @@ const root = join(base, 'ws');
 const marker = join(root, 'EXEC_MARKER.txt');
 const touchCommand = 'touch EXEC_MARKER.txt && echo WS_EXEC_OK';
 
-function request(port, { method = 'GET', path, body }) {
+function request(port, { method = 'GET', path, body, extraHeaders = {} }) {
   return new Promise((resolve, reject) => {
     const payload = body === undefined ? null : JSON.stringify(body);
     const headers = payload
-      ? { 'content-type': 'application/json', 'content-length': Buffer.byteLength(payload) }
-      : {};
+      ? { 'content-type': 'application/json', 'content-length': Buffer.byteLength(payload), ...extraHeaders }
+      : { ...extraHeaders };
     const req = http.request({ host: '127.0.0.1', port, method, path, headers }, (res) => {
       let text = '';
       res.setEncoding('utf8');
@@ -87,7 +87,8 @@ try {
 
   // ── /workspace/exec in production ──────────────────────────────────────────
   process.env.NODE_ENV = 'production';
-  let res = await request(port, { method: 'POST', path: '/api/workspace/exec', body: { command: touchCommand } });
+  process.env.WORKSPACE_EXEC_TOKEN = 'test-token';
+  let res = await request(port, { method: 'POST', path: '/api/workspace/exec', body: { command: touchCommand }, extraHeaders: { authorization: 'Bearer test-token' } });
   assert.equal(res.status, 503, `production refuses with 503: ${res.text}`);
   assert.equal(res.body?.error, IN_PROCESS_EXEC_REFUSED);
   assert.equal(existsSync(marker), false, 'refused command did not create the marker in production');
@@ -104,7 +105,7 @@ try {
 
   // ── /workspace/exec in development (NODE_ENV restored) ────────────────────
   process.env.NODE_ENV = 'development';
-  res = await request(port, { method: 'POST', path: '/api/workspace/exec', body: { command: touchCommand } });
+  res = await request(port, { method: 'POST', path: '/api/workspace/exec', body: { command: touchCommand }, extraHeaders: { authorization: 'Bearer test-token' } });
   assert.equal(res.status, 200, `development runs: ${res.text}`);
   assert.match(res.body.stdout, /WS_EXEC_OK/, 'stdout carries the echoed text');
   assert.equal(res.body.exitCode, 0);

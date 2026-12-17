@@ -267,9 +267,9 @@ export function createWorkspaceRouter(WORKSPACE_ROOT) {
       return res.status(403).json({ error: reason });
     }
     const viaWorker = execViaWorker();
-    if (!viaWorker && !inProcessExecAllowed()) return res.status(503).json({ error: IN_PROCESS_EXEC_REFUSED });
     const auth = authorizeExec(req);
     if (!auth.ok) return res.status(auth.status).json({ error: auth.error });
+    if (!viaWorker && !inProcessExecAllowed()) return res.status(503).json({ error: IN_PROCESS_EXEC_REFUSED });
     if (!viaWorker && !WORKSPACE_ROOT) return res.status(503).json({ error: 'Workspace not configured' });
     const { command } = req.body || {};
     if (!command) return res.status(400).json({ error: 'command is required' });
