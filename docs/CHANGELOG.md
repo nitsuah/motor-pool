@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Config: custom LLM endpoints are checked for a well-formed key when loaded; malformed ones are skipped with a warning (#349).
+
 - CI: bump the Playwright container image to v1.66.0 in the journeys and live-crawl workflows to match the pinned `@playwright/test` 1.66.0 (browser revision mismatch broke the nightly run).
 
 - Docs: `docs/SECURITY-ADVISORIES.md` records the verification of all 22 published security advisories against `master` (fix location and regression tests for each) and the residual hardening issues #337–#339 and #347–#350.
