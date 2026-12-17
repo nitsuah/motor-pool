@@ -20,6 +20,10 @@ export function shellExecEnabled(env = process.env) {
 /** True when shell commands go to the exec-worker sidecar instead of running here. */
 export const execViaWorker = (env = process.env) => String(env.WORKSPACE_EXEC_URL ?? '').trim() !== '';
 
+/** In-process shell execution (no exec-worker) is for local development only. */
+export const inProcessExecAllowed = (env = process.env) => String(env.NODE_ENV ?? '').trim() !== 'production';
+export const IN_PROCESS_EXEC_REFUSED = 'Shell execution in production requires the exec-worker (set WORKSPACE_EXEC_URL).';
+
 /** Principal roles allowed to run shell commands and launch worktrees. */
 export const EXEC_ROLES = Object.freeze(['superadmin', 'operator']);
 
