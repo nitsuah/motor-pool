@@ -84,6 +84,10 @@ export const LLM_CONFIG = {
 
 // ── Custom endpoint registry ──────────────────────────────────────────────────
 function applyCustomEndpoint(ep) {
+  if (typeof ep?.key !== 'string' || !/^[a-zA-Z0-9_-]+$/.test(ep.key)) {
+    console.warn('[config] Skipping custom endpoint with an invalid key:', ep?.key);
+    return;
+  }
   if (BUILTIN_ENDPOINT_KEYS.has(ep.key) || RESERVED_ENDPOINT_KEYS.has(ep.key)) {
     console.warn('[config] Skipping custom endpoint that would override a protected key:', ep.key);
     return;
