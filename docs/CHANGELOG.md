@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-- Refactor: split `dashboard/routes/sessions.js` into modular sub-routers (`session-lifecycle.js`, `session-model.js`, `session-feedback.js`) (no behavior change; part of #312 #372).  
+- Refactor: split `dashboard/routes/sessions.js` into modular sub-routers (`session-lifecycle.js`, `session-model.js`, `session-feedback.js`) (no behavior change; part of #312 #372).
 - Config: custom LLM endpoints are checked for a well-formed key when loaded; malformed ones are skipped with a warning (#349).
 - Dashboard: in production the shell tools and `/workspace/exec` now require the exec worker (`WORKSPACE_EXEC_URL`); in-process execution stays available for local development (#348).
 - Refactor: agent tool definitions moved to `dashboard/modules/agent-tool-definitions.js` (no behavior change; part of #312).
