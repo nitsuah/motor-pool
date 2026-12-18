@@ -226,6 +226,8 @@ app.use('/api/sessions', principalAuth.requireAuth(), createSessionsRouter({
 
 app.use('/api', tasksRouter);
 
+app.use('/api', tasksRouter);
+
 app.use('/api', createWebhooksRouter({
   tasks, getNextTaskId, eventBus, logStructured,
   webhookSecret: WEBHOOK_SECRET,

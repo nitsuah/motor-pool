@@ -1,0 +1,255 @@
+import express from 'express';
+import { rmSync } from 'fs';
+import path from 'path';
+import { randomBytes } from 'crypto';
+import { flushSessionSnapshot } from '../modules/session-snapshot.js';
+import { isEndpointAllowed } from '../safety.js';
+
+export function createSessionLifecycleRouter(deps) {
+  const {
+    sessions,
+    sessionCounterRef,
+    eventBus,
+    logStructured,
+    LLM_CONFIG,
+    PUBLIC_DEMO_MODE,
+    DEMO_EXPERIENCE,
+    MAX_INPUT_CHARS,
+    MAX_OUTPUT_CHARS,
+    DEVICE_PROFILE,
+    resolveRequestedExperience,
+    isKnownExperience,
+    isKnownSafetyMode,
+    resolveSessionEndpoint,
+    resolveConfiguredSafetyMode,
+    coerceModelForEndpoint,
+    resolveEndpointUrl,
+    upsertSessionContext,
+    markSessionEnded,
+    persistEvent,
+  } = deps;
+
+  const router = express.Router();
+
+  // Session identifiers are not authorization credentials. Resolve ownership
+  // from the authenticated principal before every ID-scoped read or mutation.
+  router.use('/:id', (req, res, next) => {
+    const principal = req.principal;
+    if (!principal?.id || !principal?.role) {
+      return res.status(401).json({ success: false, error: 'Principal authentication required' });
+    }
+    const session = sessions.get(req.params.id);
+    if (!session) {
+      // Preserve the DELETE /:id idempotency contract: deleting an already
+      // deleted session is a successful no-op. Other ID-scoped paths 404.
+      if (req.method === 'DELETE' && req.path === '/') return next();
+      return res.status(404).json({ success: false, error: 'Session not found' });
+    }
+    if (principal.role !== 'superadmin' && session.userId !== principal.id) {
+      // Use the same response as a missing session to avoid confirming its existence.
+      return res.status(404).json({ success: false, error: 'Session not found' });
+    }
+    return next();
+  });
+
+  router.post('/', async (req, res) => {
+    const {
+      endpoint: requestedEndpoint = 'primary',
+      name = `session-${++sessionCounterRef.current}`,
+      userId: requestedUserId,
+      userRole: requestedUserRole,
+      experience: requestedExperience = 'developer',
+      safetyMode,
+    } = req.body;
+
+    const experience = resolveRequestedExperience(requestedExperience);
+
+    if (!isKnownExperience(experience)) {
+      return res.status(400).json({ success: false, error: 'Invalid experience' });
+    }
+
+    if (safetyMode && !isKnownSafetyMode(safetyMode)) {
+      return res.status(400).json({ success: false, error: 'Invalid safety mode' });
+    }
+
+    const endpoint = resolveSessionEndpoint(experience, requestedEndpoint);
+    const endpointWasAdjusted = endpoint !== requestedEndpoint;
+    const model = endpointWasAdjusted
+      ? LLM_CONFIG[endpoint]?.defaultModel || LLM_CONFIG.primary.defaultModel
+      : coerceModelForEndpoint(endpoint, req.body.model) || LLM_CONFIG[endpoint]?.defaultModel || LLM_CONFIG.primary.defaultModel;
+    const resolvedSafetyMode = resolveConfiguredSafetyMode(experience, safetyMode);
+
+    if (!req.principal?.id || !req.principal?.role) {
+      return res.status(401).json({ success: false, error: 'Principal authentication required' });
+    }
+
+    const sessionId = `sess_${Date.now()}_${randomBytes(5).toString('hex')}`;
+    const resolvedLlmUrl = await resolveEndpointUrl(endpoint);
+    // Superadmins may create sessions on behalf of another principal for
+    // administrative/dev workflows. Every other role is bound to its token.
+    const sessionOwnerId = req.principal.role === 'superadmin'
+      && typeof requestedUserId === 'string' && requestedUserId.trim()
+      ? requestedUserId : req.principal.id;
+    const sessionOwnerRole = req.principal.role === 'superadmin'
+      && typeof requestedUserRole === 'string' && requestedUserRole.trim()
+      ? requestedUserRole : req.principal.role;
+
+    const session = {
+      id: sessionId, name, model, endpoint,
+      llmUrl: resolvedLlmUrl, messages: [],
+      createdAt: new Date(), updatedAt: new Date(),
+      userId: sessionOwnerId, userRole: sessionOwnerRole,
+      experience, safetyMode: resolvedSafetyMode, useSafeModeEnabled: false,
+      status: 'idle', lastActivity: new Date(), errorCount: 0,
+    };
+
+    sessions.set(sessionId, session);
+    upsertSessionContext(session, logStructured);
+
+    eventBus.emit('session_start', {
+      session_id: sessionId, user_id: session.userId,
+      model, endpoint, experience,
+      metadata: {
+        safetyMode: resolvedSafetyMode, userRole: session.userRole,
+        endpointAdjusted: endpointWasAdjusted, publicDemoMode: PUBLIC_DEMO_MODE,
+        requestedExperience: requestedExperience || null, resolvedExperience: experience,
+      },
+    });
+
+    res.json({
+      success: true,
+      session: { id: sessionId, name, model, endpoint, experience, safetyMode: resolvedSafetyMode, endpointAdjusted: endpointWasAdjusted, createdAt: session.createdAt },
+    });
+  });
+
+  router.delete('/', async (req, res) => {
+    const principal = req.principal;
+    if (!principal?.id || !principal?.role) {
+      return res.status(401).json({ success: false, error: 'Principal authentication required' });
+    }
+
+    const { ids, deleteAll } = req.body || {};
+    if (!Array.isArray(ids) && !deleteAll) {
+      return res.status(400).json({ success: false, error: 'Provide an ids array or set deleteAll: true' });
+    }
+
+    const isSuperadmin = principal.role === 'superadmin';
+    const requestedIds = Array.isArray(ids) ? ids : Array.from(sessions.keys());
+
+    // Validate the entire explicit batch before any side effect. Missing ids
+    // remain idempotent no-ops; another principal's existing id returns the
+    // same 404 as a missing id, and never causes a partial deletion.
+    if (Array.isArray(ids) && !isSuperadmin) {
+      const hasForeignSession = requestedIds.some((id) => {
+        const session = sessions.get(id);
+        return session && session.userId !== principal.id;
+      });
+      if (hasForeignSession) {
+        return res.status(404).json({ success: false, error: 'Session not found' });
+      }
+    }
+
+    const toDelete = requestedIds.filter((id) => {
+      const session = sessions.get(id);
+      return session && (isSuperadmin || session.userId === principal.id);
+    });
+    let deleted = 0;
+    for (const id of toDelete) {
+      const session = sessions.get(id);
+      if (!session) continue;
+      session.endedAt = new Date();
+      eventBus.emit('session_end', {
+        session_id: id, user_id: session.userId,
+        model: session.model, endpoint: session.endpoint, experience: session.experience,
+        metadata: { messageCount: session.messages.length },
+      });
+      upsertSessionContext(session, logStructured);
+      markSessionEnded(id, session.endedAt, logStructured);
+      sessions.delete(id);
+      try { rmSync(path.join(process.cwd(), 'tmp', id), { recursive: true, force: true }); } catch { /* non-fatal */ }
+      deleted++;
+    }
+    res.json({ success: true, deleted });
+  });
+
+  router.delete('/:id', (req, res) => {
+    const exists = sessions.has(req.params.id);
+    if (exists) {
+      const session = sessions.get(req.params.id);
+      session.endedAt = new Date();
+      eventBus.emit('session_end', {
+        session_id: req.params.id, user_id: session?.userId,
+        model: session?.model, endpoint: session?.endpoint, experience: session?.experience,
+        metadata: { messageCount: session?.messages.length },
+      });
+      upsertSessionContext(session, logStructured);
+      markSessionEnded(req.params.id, session.endedAt, logStructured);
+      sessions.delete(req.params.id);
+      // Clean up any session output files
+      try {
+        rmSync(path.join(process.cwd(), 'tmp', req.params.id), { recursive: true, force: true });
+      } catch { /* non-fatal */ }
+    }
+    res.json({ success: true, deleted: exists });
+  });
+
+  router.patch('/:id/name', (req, res) => {
+    const session = sessions.get(req.params.id);
+    if (!session) return res.status(404).json({ success: false, error: 'Session not found' });
+    const { name } = req.body || {};
+    if (!name || typeof name !== 'string' || !name.trim()) {
+      return res.status(400).json({ success: false, error: 'name must be a non-empty string' });
+    }
+    session.name = name.trim().slice(0, 80);
+    session.updatedAt = new Date();
+    upsertSessionContext(session, logStructured);
+    res.json({ success: true, name: session.name });
+  });
+
+  router.post('/:id/fork', (req, res) => {
+    const parent = sessions.get(req.params.id);
+    if (!parent) return res.status(404).json({ success: false, error: 'Session not found' });
+
+    const { atMessageIndex } = req.body || {};
+    const cutoff = typeof atMessageIndex === 'number'
+      ? Math.min(Math.max(0, atMessageIndex + 1), parent.messages.length)
+      : parent.messages.length;
+
+    const forkId = `sess_${Date.now()}_${randomBytes(5).toString('hex')}`;
+    const forkName = `${parent.name} (fork)`.slice(0, 80);
+    const fork = {
+      id: forkId,
+      name: forkName,
+      model: parent.model,
+      endpoint: parent.endpoint,
+      llmUrl: parent.llmUrl,
+      messages: parent.messages.slice(0, cutoff).map(m => ({ ...m })),
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      userId: parent.userId,
+      userRole: parent.userRole,
+      experience: parent.experience,
+      safetyMode: parent.safetyMode,
+      useSafeModeEnabled: false,
+      status: 'idle',
+      lastActivity: new Date(),
+      errorCount: 0,
+    };
+
+    sessions.set(forkId, fork);
+    upsertSessionContext(fork, logStructured);
+    eventBus.emit('session_fork', {
+      session_id: forkId, user_id: fork.userId,
+      model: fork.model, endpoint: fork.endpoint, experience: fork.experience,
+      metadata: { parentId: parent.id, cutoff },
+    });
+    logStructured('info', 'session_forked', { parentId: parent.id, forkId, cutoff });
+
+    res.json({
+      success: true,
+      session: { id: forkId, name: forkName, messageCount: fork.messages.length, endpoint: fork.endpoint, model: fork.model, experience: fork.experience },
+    });
+  });
+
+  return router;
+}
