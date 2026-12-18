@@ -5,43 +5,40 @@ import { randomBytes } from 'crypto';
 import { handleSessionMessage } from './session-message.js';
 import { handleSessionStream } from './session-stream.js';
 import { flushSessionSnapshot } from '../modules/session-snapshot.js';
+import { registerSessionLifecycleRoutes } from './session-lifecycle.js';
+import { registerSessionReportRoutes } from './session-reports.js';
 
-export function createSessionsRouter({
-  sessions,
-  sessionCounterRef,
-  eventBus,
-  logStructured,
-  LLM_CONFIG,
-  PUBLIC_DEMO_MODE,
-  DEMO_EXPERIENCE,
-  MAX_INPUT_CHARS,
-  MAX_OUTPUT_CHARS,
-  DEVICE_PROFILE,
-  resolveRequestedExperience,
-  isKnownExperience,
-  isKnownSafetyMode,
-  resolveSessionEndpoint,
-  resolveConfiguredSafetyMode,
-  isEndpointAllowed,
-  getExperienceConfig,
-  getAllowedEndpoints,
-  coerceModelForEndpoint,
-  resolveEndpointUrl,
-  prepareSessionForLlmCall,
-  ensureRunnableModelForSession,
-  getExperienceTools,
-  runPromptHandlers,
-  runAgentLoop,
-  upsertSessionContext,
-  markSessionEnded,
-  persistEvent,
-  activeDockerRunnerModelRef,
-  TOOL_SERVERS,
-  serviceRegistry,
-  dockerControlEnabled,
-  runComposeAction,
-  tokenEconomizer,
-}) {
+export function createSessionsRouter(deps) {
+  const {
+    sessions,
+    sessionCounterRef,
+    eventBus,
+    logStructured,
+    LLM_CONFIG,
+    PUBLIC_DEMO_MODE,
+    MAX_OUTPUT_CHARS,
+    DEVICE_PROFILE,
+    resolveRequestedExperience,
+    isKnownExperience,
+    isKnownSafetyMode,
+    resolveSessionEndpoint,
+    resolveConfiguredSafetyMode,
+    isEndpointAllowed,
+    coerceModelForEndpoint,
+    resolveEndpointUrl,
+    prepareSessionForLlmCall,
+    getExperienceTools,
+    runPromptHandlers,
+    runAgentLoop,
+    upsertSessionContext,
+    markSessionEnded,
+    activeDockerRunnerModelRef,
+    TOOL_SERVERS,
+    serviceRegistry,
+    dockerControlEnabled,
+    runComposeAction,
+    tokenEconomizer,
+  } = deps;
   const router = express.Router();
   // Session identifiers are not authorization credentials. Resolve ownership
   // from the authenticated principal before every ID-scoped read or mutation.
@@ -186,118 +183,7 @@ export function createSessionsRouter({
     });
   });
 
-  router.get('/:id/health', async (req, res) => {
-    const session = sessions.get(req.params.id);
-    if (!session) return res.status(404).json({ success: false, error: 'Session not found' });
-
-    // Probe the endpoint to verify reachability
-    let endpointReachable = false;
-    try {
-      const epUrl = session.llmUrl || LLM_CONFIG[session.endpoint]?.url;
-      if (epUrl) {
-        const ctrl = AbortSignal.timeout(2000);
-        const probe = await fetch(`${epUrl}/api/tags`, { signal: ctrl }).catch(() =>
-          fetch(`${epUrl}/v1/models`, { signal: AbortSignal.timeout(2000) }).catch(() => null)
-        );
-        endpointReachable = !!(probe?.ok);
-      }
-    } catch { /* unreachable */ }
-
-    res.json({
-      success: true,
-      health: {
-        sessionId: session.id,
-        status: session.status || 'idle',
-        lastActivity: session.lastActivity || session.updatedAt,
-        messageCount: session.messages.length,
-        errorCount: session.errorCount || 0,
-        endpoint: session.endpoint,
-        endpointReachable,
-        uptime: Math.floor((Date.now() - new Date(session.createdAt).getTime()) / 1000),
-      },
-    });
-  });
-
-  router.post('/:id/fork', express.json(), (req, res) => {
-    const parent = sessions.get(req.params.id);
-    if (!parent) return res.status(404).json({ success: false, error: 'Session not found' });
-
-    const { atMessageIndex } = req.body || {};
-    const cutoff = typeof atMessageIndex === 'number'
-      ? Math.min(Math.max(0, atMessageIndex + 1), parent.messages.length)
-      : parent.messages.length;
-
-    const forkId = `sess_${Date.now()}_${randomBytes(5).toString('hex')}`;
-    const forkName = `${parent.name} (fork)`.slice(0, 80);
-    const fork = {
-      id: forkId,
-      name: forkName,
-      model: parent.model,
-      endpoint: parent.endpoint,
-      llmUrl: parent.llmUrl,
-      messages: parent.messages.slice(0, cutoff).map(m => ({ ...m })),
-      createdAt: new Date(),
-      updatedAt: new Date(),
-      userId: parent.userId,
-      userRole: parent.userRole,
-      experience: parent.experience,
-      safetyMode: parent.safetyMode,
-      useSafeModeEnabled: false,
-      status: 'idle',
-      lastActivity: new Date(),
-      errorCount: 0,
-    };
-
-    sessions.set(forkId, fork);
-    upsertSessionContext(fork, logStructured);
-    eventBus.emit('session_fork', {
-      session_id: forkId, user_id: fork.userId,
-      model: fork.model, endpoint: fork.endpoint, experience: fork.experience,
-      metadata: { parentId: parent.id, cutoff },
-    });
-    logStructured('info', 'session_forked', { parentId: parent.id, forkId, cutoff });
-
-    res.json({
-      success: true,
-      session: { id: forkId, name: forkName, messageCount: fork.messages.length, endpoint: fork.endpoint, model: fork.model, experience: fork.experience },
-    });
-  });
-
-  router.post('/:id/restart', (req, res) => {
-    const session = sessions.get(req.params.id);
-    if (!session) return res.status(404).json({ success: false, error: 'Session not found' });
-    const cleared = session.messages.length;
-    session.messages = [];
-    session.status = 'idle';
-    session.errorCount = 0;
-    session.lastActivity = new Date();
-    session.updatedAt = new Date();
-    upsertSessionContext(session, logStructured);
-    eventBus.emit('session_restart', {
-      session_id: session.id, user_id: session.userId,
-      model: session.model, endpoint: session.endpoint, experience: session.experience,
-      metadata: { cleared },
-    });
-    logStructured('info', 'session_restarted', { sessionId: session.id, cleared });
-    res.json({ success: true, cleared, status: 'idle' });
-  });
-
-  router.post('/:id/stop', (req, res) => {
-    const session = sessions.get(req.params.id);
-    if (!session) return res.status(404).json({ success: false, error: 'Session not found' });
-    if (session.status === 'stopped') return res.json({ success: true, already: true });
-    session.status = 'stopped';
-    session.lastActivity = new Date();
-    session.updatedAt = new Date();
-    upsertSessionContext(session, logStructured);
-    eventBus.emit('session_stopped', {
-      session_id: session.id, user_id: session.userId,
-      model: session.model, endpoint: session.endpoint, experience: session.experience,
-      metadata: { messageCount: session.messages.length },
-    });
-    logStructured('info', 'session_stopped', { sessionId: session.id });
-    res.json({ success: true, status: 'stopped' });
-  });
+  registerSessionLifecycleRoutes(router, deps);
 
   router.post('/:id/message', (req, res) => handleSessionMessage(req, res, handlerDeps));
 
@@ -463,104 +349,7 @@ export function createSessionsRouter({
     res.json({ success: true, cleared: count });
   });
 
-  router.post('/:id/feedback', (req, res) => {
-    const session = sessions.get(req.params.id);
-    if (!session) return res.status(404).json({ success: false, error: 'Session not found' });
-
-    const { messageIndex, positive } = req.body;
-    if (typeof positive !== 'boolean') return res.status(400).json({ success: false, error: 'positive (boolean) is required' });
-    if (!Number.isInteger(messageIndex)) return res.status(400).json({ success: false, error: 'messageIndex must be an integer' });
-    if (messageIndex < 0 || messageIndex >= session.messages.length) return res.status(400).json({ success: false, error: 'messageIndex is out of range' });
-    const idx = Number(messageIndex);
-    const msg = session.messages[idx];
-    if (msg?.role !== 'assistant') return res.status(400).json({ success: false, error: 'Feedback can only be recorded for assistant messages' });
-    if (msg?.feedback) return res.status(409).json({ success: false, error: 'Feedback already submitted for this message' });
-
-    msg.feedback = positive ? 'up' : 'down';
-    msg.feedbackAt = new Date();
-    session.updatedAt = new Date();
-    upsertSessionContext(session, logStructured);
-
-    const eventType = positive ? 'feedback_positive' : 'feedback_negative';
-    eventBus.emit(eventType, {
-      session_id: session.id, user_id: session.userId,
-      model: session.model, endpoint: session.endpoint, experience: session.experience,
-      metadata: { messageIndex },
-    });
-
-    res.json({ success: true, recorded: eventType });
-  });
-
-  router.get('/:id/export', (req, res) => {
-    const session = sessions.get(req.params.id);
-    if (!session) return res.status(404).json({ success: false, error: 'Session not found' });
-
-    const fmt = (req.query.format || 'markdown').toLowerCase();
-    if (fmt === 'json') {
-      res.setHeader('Content-Type', 'application/json');
-      res.setHeader('Content-Disposition', `attachment; filename="${session.id}.json"`);
-      return res.json({
-        id: session.id, name: session.name, experience: session.experience,
-        endpoint: session.endpoint, model: session.model,
-        createdAt: session.createdAt, updatedAt: session.updatedAt,
-        messages: session.messages.map(m => ({
-          role: m.role, content: m.content,
-          timestamp: m.timestamp, feedback: m.feedback || undefined,
-        })),
-      });
-    }
-
-    // Default: Markdown
-    const lines = [
-      `# ${session.name}`,
-      ``,
-      `*Experience: ${session.experience} · Endpoint: ${session.endpoint} · Model: ${session.model}*`,
-      `*Exported: ${new Date().toISOString()}*`,
-      ``,
-    ];
-    for (const m of session.messages) {
-      const role = m.role === 'user' ? '**You**' : '**AI**';
-      const ts = m.timestamp ? ` *(${new Date(m.timestamp).toISOString()})*` : '';
-      lines.push(`${role}${ts}`, ``, m.content, ``);
-    }
-
-    const filename = session.name.replace(/[^a-z0-9]+/gi, '-').toLowerCase();
-    res.setHeader('Content-Type', 'text/markdown; charset=utf-8');
-    res.setHeader('Content-Disposition', `attachment; filename="${filename}.md"`);
-    res.send(lines.join('\n'));
-  });
-
-  // Replay endpoint — returns messages as ordered steps for step-through UI
-  router.get('/:id/replay', (req, res) => {
-    const session = sessions.get(req.params.id);
-    if (!session) return res.status(404).json({ success: false, error: 'Session not found' });
-
-    const steps = session.messages.map((m, i) => ({
-      step: i,
-      role: m.role,
-      content: m.content,
-      timestamp: m.timestamp,
-      blocked: m.blocked || false,
-      redacted: m.redacted || false,
-      toolLog: m.toolLog || null,
-      feedback: m.feedback || null,
-      filterFlags: m.filterFlags || [],
-    }));
-
-    res.json({
-      success: true,
-      replay: {
-        sessionId: session.id,
-        name: session.name,
-        experience: session.experience,
-        endpoint: session.endpoint,
-        model: session.model,
-        createdAt: session.createdAt,
-        totalSteps: steps.length,
-        steps,
-      },
-    });
-  });
+  registerSessionReportRoutes(router, deps);
 
   return router;
 }
