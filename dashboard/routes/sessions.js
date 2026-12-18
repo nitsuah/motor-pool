@@ -546,23 +546,37 @@ export function createSessionsRouter(deps) {
   // GET /:id/export - Export session transcript
   router.get('/:id/export', (req, res) => {
     const session = sessions.get(req.params.id);
-    if (!session) return res.status(404).json({ success: false, error: 'Session not found' });
-    res.setHeader('Content-Type', 'text/markdown');
-    res.setHeader('Content-Disposition', `attachment; filename="session-${session.id}.md"`);
-    let md = `# Session: ${session.name}\n`;
-    md += `**ID:** ${session.id}\n`;
-    md += `**Model:** ${session.model}\n`;
-    md += `**Endpoint:** ${session.endpoint}\n`;
-    md += `**Experience:** ${session.experience}\n`;
-    md += `**Safety Mode:** ${session.safetyMode}\n`;
-    md += `**Created:** ${session.createdAt.toISOString()}\n`;
-    md += `**User:** ${session.userId}\n\n`;
-    md += '---\n\n';
-    for (const msg of session.messages) {
-      const role = msg.role === 'assistant' ? '🤖 Assistant' : msg.role === 'user' ? '👤 User' : '🔧 Tool';
-      md += `## ${role}\n\n${msg.content || JSON.stringify(msg, null, 2)}\n\n`;
+    if (!session) return res.status(404).json({ success: false, error: "Session not found" });
+    const format = (req.query.format || "markdown").toLowerCase();
+    if (format === "json") {
+      res.setHeader("Content-Type", "application/json");
+      res.setHeader("Content-Disposition", `attachment; filename="${session.id}.json"`);
+      return res.json({
+        id: session.id, name: session.name, experience: session.experience,
+        endpoint: session.endpoint, model: session.model,
+        createdAt: session.createdAt, updatedAt: session.updatedAt,
+        messages: session.messages.map(m => ({
+          role: m.role, content: m.content,
+          timestamp: m.timestamp, feedback: m.feedback || undefined,
+        })),
+      });
     }
-    res.send(md);
+
+    // Default: Markdown
+    const lines = [
+      `# ${session.name}`,
+      ``,
+      `*Experience: ${session.experience} . Endpoint: ${session.endpoint} . Model: ${session.model}*`,
+      `*Exported: ${new Date().toISOString()}*`,
+      ``,
+    ];
+    for (const msg of session.messages) {
+      const role = msg.role === "assistant" ? "ASSISTANT" : msg.role === "user" ? "USER" : "TOOL";
+      lines.push(``, `## ${role}`, ``, msg.content || JSON.stringify(msg, null, 2), ``);
+    }
+    res.setHeader("Content-Type", "text/markdown");
+    res.setHeader("Content-Disposition", `attachment; filename="${session.id}.md"`);
+    res.send(lines.join("\n"));
   });
 
   // GET /:id/replay - Get replay data
