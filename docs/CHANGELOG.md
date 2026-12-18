@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 - Refactor: moved the agent reply-streaming and tool-loop code out of `modules/agent-tools.js` into `modules/agent-loop.js`; behaviour is unchanged (#375).
+- Refactor: moved the session health, fork, restart and stop routes and the feedback, export and replay routes out of `routes/sessions.js` into their own modules; routes and behaviour are unchanged (#372).
 - Config: custom LLM endpoints are checked for a well-formed key when loaded; malformed ones are skipped with a warning (#349).
 - Dashboard: in production the shell tools and `/workspace/exec` now require the exec worker (`WORKSPACE_EXEC_URL`); in-process execution stays available for local development (#348).
 - Refactor: agent tool definitions moved to `dashboard/modules/agent-tool-definitions.js` (no behavior change; part of #312).
