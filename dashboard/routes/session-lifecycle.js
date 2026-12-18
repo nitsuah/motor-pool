@@ -251,5 +251,132 @@ export function createSessionLifecycleRouter(deps) {
     });
   });
 
+  router.delete('/:id/messages', async (req, res) => {
+    const session = sessions.get(req.params.id);
+    if (!session) return res.status(404).json({ success: false, error: 'Session not found' });
+    const count = session.messages.length;
+    session.messages = [];
+    session.updatedAt = new Date();
+    // Persist the cleared state now so the on-disk snapshot drops the old messages.
+    try {
+      await upsertSessionContext(session, logStructured);
+    } catch (err) {
+      logStructured?.('warn', 'session_context_upsert_failed', { sessionId: session.id, error: err.message });
+    }
+    if (!flushSessionSnapshot(logStructured)) {
+      return res.status(500).json({ success: false, error: 'Failed to persist cleared messages' });
+    }
+    logStructured?.('info', 'session_messages_cleared', { sessionId: session.id, cleared: count });
+    eventBus.emit('session_messages_cleared', {
+      session_id: session.id, user_id: session.userId,
+      model: session.model, endpoint: session.endpoint, experience: session.experience,
+      metadata: { cleared: count },
+    });
+    res.json({ success: true, cleared: count });
+  });
+
+  router.post('/:id/restart', (req, res) => {
+    const session = sessions.get(req.params.id);
+    if (!session) return res.status(404).json({ success: false, error: 'Session not found' });
+    const cleared = session.messages.length;
+    session.messages = [];
+    session.status = 'idle';
+    session.errorCount = 0;
+    session.lastActivity = new Date();
+    session.updatedAt = new Date();
+    upsertSessionContext(session, logStructured);
+    eventBus.emit('session_restart', {
+      session_id: session.id, user_id: session.userId,
+      model: session.model, endpoint: session.endpoint, experience: session.experience,
+      metadata: { cleared },
+    });
+    logStructured('info', 'session_restarted', { sessionId: session.id, cleared });
+    res.json({ success: true, cleared, status: 'idle' });
+  });
+
+  router.post('/:id/stop', (req, res) => {
+    const session = sessions.get(req.params.id);
+    if (!session) return res.status(404).json({ success: false, error: 'Session not found' });
+    if (session.status === 'stopped') return res.json({ success: true, already: true });
+    session.status = 'stopped';
+    session.lastActivity = new Date();
+    session.updatedAt = new Date();
+    upsertSessionContext(session, logStructured);
+    eventBus.emit('session_stopped', {
+      session_id: session.id, user_id: session.userId,
+      model: session.model, endpoint: session.endpoint, experience: session.experience,
+      metadata: { messageCount: session.messages.length },
+    });
+    logStructured('info', 'session_stopped', { sessionId: session.id });
+    res.json({ success: true, status: 'stopped' });
+  });
+
+  router.patch('/:id/name', (req, res) => {
+    const session = sessions.get(req.params.id);
+    if (!session) return res.status(404).json({ success: false, error: 'Session not found' });
+    const { name } = req.body || {};
+    if (!name || typeof name !== 'string' || !name.trim()) {
+      return res.status(400).json({ success: false, error: 'name must be a non-empty string' });
+    }
+    session.name = name.trim().slice(0, 80);
+    session.updatedAt = new Date();
+    upsertSessionContext(session, logStructured);
+    res.json({ success: true, name: session.name });
+  });
+
+  router.patch('/:id/experience', express.json(), (req, res) => {
+    const session = sessions.get(req.params.id);
+    if (!session) return res.status(404).json({ success: false, error: 'Session not found' });
+    const { experience } = req.body || {};
+    if (!experience || !isKnownExperience(experience)) {
+      return res.status(400).json({ success: false, error: 'Invalid experience' });
+    }
+    if (PUBLIC_DEMO_MODE && experience !== 'safechat') {
+      return res.status(403).json({ success: false, error: 'Demo mode locked to safechat' });
+    }
+    session.experience = experience;
+    session.updatedAt = new Date();
+    upsertSessionContext(session, logStructured);
+    res.json({ success: true, experience: session.experience });
+  });
+
+  router.get('/:id/export', (req, res) => {
+    const session = sessions.get(req.params.id);
+    if (!session) return res.status(404).json({ success: false, error: 'Session not found' });
+    res.json({
+      success: true,
+      session: {
+        id: session.id,
+        name: session.name,
+        model: session.model,
+        endpoint: session.endpoint,
+        messages: session.messages,
+        createdAt: session.createdAt,
+        userId: session.userId,
+        experience: session.experience,
+        safetyMode: session.safetyMode,
+      },
+    });
+  });
+
+  router.get('/:id/replay', (req, res) => {
+    const session = sessions.get(req.params.id);
+    if (!session) return res.status(404).json({ success: false, error: 'Session not found' });
+    res.json({
+      success: true,
+      session: {
+        id: session.id,
+        name: session.name,
+        model: session.model,
+        endpoint: session.endpoint,
+        messages: session.messages,
+        createdAt: session.createdAt,
+        userId: session.userId,
+        experience: session.experience,
+        safetyMode: session.safetyMode,
+      },
+    });
+  });
+
   return router;
 }
