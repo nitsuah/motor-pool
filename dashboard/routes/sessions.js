@@ -242,6 +242,7 @@ export function createSessionsRouter(deps) {
       }
     }
 
+    const uptime = session.createdAt ? Date.now() - new Date(session.createdAt).getTime() : 0;
     res.json({
       success: true,
       health: {
@@ -254,6 +255,7 @@ export function createSessionsRouter(deps) {
         messageCount: session.messages.length,
         errorCount: session.errorCount,
         lastActivity: session.lastActivity,
+        uptime,
       },
     });
   });
@@ -567,18 +569,23 @@ export function createSessionsRouter(deps) {
   router.get('/:id/replay', (req, res) => {
     const session = sessions.get(req.params.id);
     if (!session) return res.status(404).json({ success: false, error: 'Session not found' });
+    const steps = (session.messages || []).map((msg, idx) => ({
+      index: idx,
+      role: msg.role,
+      content: msg.content,
+      timestamp: msg.timestamp || session.createdAt,
+      toolCalls: msg.tool_calls || msg.toolCalls || [],
+      feedback: msg.feedback || null,
+    }));
     res.json({
       success: true,
-      session: {
-        id: session.id,
+      replay: {
+        totalSteps: steps.length,
+        steps,
+        sessionId: session.id,
         name: session.name,
         model: session.model,
-        endpoint: session.endpoint,
-        messages: session.messages,
-        createdAt: session.createdAt,
-        userId: session.userId,
         experience: session.experience,
-        safetyMode: session.safetyMode,
       },
     });
   });
