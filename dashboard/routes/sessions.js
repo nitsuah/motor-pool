@@ -250,7 +250,7 @@ export function createSessionsRouter(deps) {
         status: session.status,
         endpoint: session.endpoint,
         model: session.model,
-        endpointHealthy,
+        endpointReachable: endpointHealthy,
         endpointError,
         messageCount: session.messages.length,
         errorCount: session.errorCount,
