@@ -1,4 +1,7 @@
 import express from 'express';
+import { rmSync } from 'fs';
+import path from 'path';
+import { randomBytes } from 'crypto';
 import { handleSessionMessage } from './session-message.js';
 import { handleSessionStream } from './session-stream.js';
 import { flushSessionSnapshot } from '../modules/session-snapshot.js';
@@ -118,7 +121,7 @@ export function createSessionsRouter(deps) {
       return res.status(401).json({ success: false, error: 'Principal authentication required' });
     }
 
-    const sessionId = `sess_${Date.now()}_${require('crypto').randomBytes(5).toString('hex')}`;
+    const sessionId = `sess_${Date.now()}_${randomBytes(5).toString('hex')}`;
     const resolvedLlmUrl = await resolveEndpointUrl(endpoint);
     // Superadmins may create sessions on behalf of another principal for
     // administrative/dev workflows. Every other role is bound to its token.
@@ -175,21 +178,6 @@ export function createSessionsRouter(deps) {
     }
     if (filterEndpoint) {
       sessionList = sessionList.filter(s => s.endpoint === filterEndpoint);
-    }
-    // Verify endpoint reachability for non-superadmin to avoid listing dead endpoints
-    if (req.principal.role !== 'superadmin') {
-      sessionList = sessionList.filter(s => {
-        let endpointReachable = false;
-        try {
-          const epUrl = s.llmUrl || LLM_CONFIG[s.endpoint]?.url;
-          if (epUrl) {
-            // This is async, but we can't await here in a sync filter
-            // Just do a best-effort check - in practice the session status is used
-            endpointReachable = true;
-          }
-        } catch { /* ignore */ }
-        return endpointReachable;
-      });
     }
     res.json({
       success: true,
@@ -279,7 +267,7 @@ export function createSessionsRouter(deps) {
       ? Math.min(Math.max(0, atMessageIndex + 1), parent.messages.length)
       : parent.messages.length;
 
-    const forkId = `sess_${Date.now()}_${require('crypto').randomBytes(5).toString('hex')}`;
+    const forkId = `sess_${Date.now()}_${randomBytes(5).toString('hex')}`;
     const forkName = `${parent.name} (fork)`.slice(0, 80);
     const fork = {
       id: forkId,
@@ -470,7 +458,7 @@ export function createSessionsRouter(deps) {
       sessions.delete(id);
       // Clean up any session output files
       try {
-        require('fs').rmSync(require('path').join(process.cwd(), 'tmp', id), { recursive: true, force: true });
+        rmSync(path.join(process.cwd(), 'tmp', id), { recursive: true, force: true });
       } catch { /* non-fatal */ }
       deleted++;
     }
@@ -493,7 +481,7 @@ export function createSessionsRouter(deps) {
       sessions.delete(req.params.id);
       // Clean up any session output files
       try {
-        require('fs').rmSync(require('path').join(process.cwd(), 'tmp', req.params.id), { recursive: true, force: true });
+        rmSync(path.join(process.cwd(), 'tmp', req.params.id), { recursive: true, force: true });
       } catch { /* non-fatal */ }
     }
     res.json({ success: true, deleted: exists });
