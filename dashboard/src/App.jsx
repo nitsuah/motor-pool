@@ -14,9 +14,12 @@ import { useSessionStreaming } from './hooks/useSessionStreaming.js';
 import { useServiceActions } from './hooks/useServiceActions.js';
 import { useWorkspaceOps } from './hooks/useWorkspaceOps.js';
 import { useTaskManagement } from './hooks/useTaskManagement.js';
+import { useEndpointSelection } from './hooks/useEndpointSelection.js';
+import { useSessionActions } from './hooks/useSessionActions.js';
+import { useDataFetchers } from './hooks/useDataFetchers.js';
 import {
-  getOrCreateUserId, getUserRole, shouldShowOnboarding,
-  ENDPOINT_META, EXPERIENCE_ENDPOINTS, EXPERIENCE_TOOLS, EXPERIENCE_META, SAFETY_COLORS,
+  getOrCreateUserId, shouldShowOnboarding,
+  ENDPOINT_META, EXPERIENCE_TOOLS, EXPERIENCE_META, SAFETY_COLORS,
 } from './constants/app-config.js';
 
 function App() {
@@ -65,93 +68,16 @@ function App() {
   const [nineRouterCombo, setNineRouterCombo] = useState('MAX');
 
   // ── Stable data fetchers (passed to hooks — deps are all React state setters) ──
-  const fetchDockerStatus = useCallback(async () => {
-    try {
-      const res = await fetch('/api/docker/status');
-      const data = await res.json();
-      setDockerStatus(data);
-    } catch {
-      setDockerStatus({ dockerRunning: false, errors: ['Failed to connect'] });
-    }
-  }, []);
-
-  const fetchSystemServices = useCallback(async () => {
-    try {
-      const res = await fetch('/api/system/services');
-      const data = await res.json();
-      if (data.success) setSystemServices(data);
-    } catch { setSystemServices(null); }
-  }, []);
-
-  const fetchSessions = useCallback(async () => {
-    try {
-      const res = await fetch('/api/sessions');
-      const data = await res.json();
-      if (data.success) setSessions(data.sessions);
-    } catch (error) { console.error('Error fetching sessions:', error); }
-  }, []);
-
-  const fetchSessionDetails = useCallback(async (id) => {
-    try {
-      const res = await fetch(`/api/sessions/${id}`);
-      const data = await res.json();
-      if (data.success && data.session) {
-        setSessions(prev => prev.map(s => s.id === id
-          ? { ...s, messageCount: (data.session.messages || []).length, endpoint: data.session.endpoint, model: data.session.model, experience: data.session.experience, safetyMode: data.session.safetyMode }
-          : s
-        ));
-        if (id === activeSessionRef.current) {
-          setActiveSessionMessages(data.session.messages || []);
-          setCurrentEndpoint(data.session.endpoint);
-          setCurrentModel(data.session.model);
-        }
-      }
-    } catch (error) { toast.error(`Failed to load session: ${error.message}`); }
-  }, []);
-
-  // ── Derived endpoint helpers ──────────────────────────────────────────────
-  const allEndpointMeta = useMemo(() => {
-    const result = { ...ENDPOINT_META };
-    if (!dockerStatus?.endpoints) return result;
-    for (const [key, ep] of Object.entries(dockerStatus.endpoints)) {
-      if (!result[key]) {
-        result[key] = {
-          model: ep.model || '',
-          label: ep.name || key,
-          desc: ep.hasApiKey ? `${ep.type || 'custom'} · API key set` : (ep.backendType || 'custom'),
-          backendBadge: ep.type === 'cloud' ? 'Cloud API' : 'Custom',
-        };
-      }
-    }
-    return result;
-  }, [dockerStatus]);
-
-  const getAvailableEndpoints = useCallback((experienceKey) => {
-    if (demoMode.enabled) return ['primary'];
-    const base = EXPERIENCE_ENDPOINTS[experienceKey] || EXPERIENCE_ENDPOINTS.developer;
-    if (experienceKey === 'safechat') return base;
-    const customKeys = Object.entries(dockerStatus?.endpoints || {})
-      .filter(([, ep]) => ep.backendType === 'custom' || ep.backendType === 'byok')
-      .map(([k]) => k);
-    return customKeys.length ? [...new Set([...base, ...customKeys])] : base;
-  }, [demoMode.enabled, dockerStatus]);
-
-  const getPreferredModelForEndpoint = useCallback((endpoint) => {
-    const configuredModel = allEndpointMeta[endpoint]?.model || currentModel;
-    const endpointModels = models.filter((m) => m.id === endpoint);
-    const getId = (m) => m?.name || m?.model;
-    if (!endpointModels.length) return configuredModel;
-    const exact = endpointModels.find((m) => { const id = getId(m); return id === configuredModel || m?.model === configuredModel; });
-    if (exact) return getId(exact);
-    const tagged = endpointModels.find((m) => { const id = getId(m); return typeof configuredModel === 'string' && typeof id === 'string' && id.startsWith(`${configuredModel}:`); });
-    if (tagged) return getId(tagged);
-    const def = endpointModels.find((m) => m?.default || m?.isDefault || m?.is_default);
-    if (def) return getId(def);
-    return configuredModel || getId(endpointModels[0]);
-  }, [models, currentModel, allEndpointMeta]);
+  const { fetchDockerStatus, fetchSystemServices, fetchSessions, fetchSessionDetails, fetchModels, fetchSystemInfo, fetchDemoMode, fetchMetrics } = useDataFetchers({
+    setActiveSessionMessages, setCurrentEndpoint, setCurrentModel, setDemoMode, setDockerStatus, setMetricsErrors, setMetricsFeedback, setMetricsSafety, setMetricsSummary, setModels, setSessions, setSystemInfo, setSystemServices, activeSessionRef,
+  });
 
   // ── Custom hooks ──────────────────────────────────────────────────────────
   const wsOps = useWorkspaceOps();
+
+  const { allEndpointMeta, getAvailableEndpoints, getPreferredModelForEndpoint } = useEndpointSelection({
+    dockerStatus, demoMode, models, currentModel,
+  });
 
   const onWsEventRef = useRef(null);
   const { wsConnected } = useWebSocket({ onEvent: (event) => onWsEventRef.current?.(event) });
@@ -189,6 +115,30 @@ function App() {
   });
   fetchTasksRef.current = fetchTasks;
 
+  const {
+    createSession, renameSession, deleteSession, forkSession, sendFeedback, switchEndpoint,
+  } = useSessionActions({
+    userId,
+    activeSession,
+    activeSessionMessages,
+    selectedExperience,
+    currentEndpoint,
+    currentModel,
+    dockerStatus,
+    demoMode,
+    setSelectedExperience,
+    setCurrentEndpoint,
+    setCurrentModel,
+    setActiveSession,
+    setActiveSessionMessages,
+    fetchSessions,
+    fetchSessionDetails,
+    getAvailableEndpoints,
+    getPreferredModelForEndpoint,
+    endpointSwitchSerialRef,
+    activeSessionRef,
+  });
+
   // WS event handler assigned to ref each render so it always reads current state
   onWsEventRef.current = (event) => {
     const { event_type: eventType, endpoint, model, metadata } = event;
@@ -204,48 +154,6 @@ function App() {
       fetchTasksRef.current?.();
     }
   };
-
-  // ── Other data fetchers ───────────────────────────────────────────────────
-  const fetchModels = useCallback(async () => {
-    try {
-      const res = await fetch('/api/models');
-      const data = await res.json();
-      if (data.success) setModels(data.models);
-    } catch (error) { console.error('Error fetching models:', error); }
-  }, []);
-
-  const fetchSystemInfo = useCallback(async () => {
-    try {
-      const res = await fetch('/api/system/info');
-      const data = await res.json();
-      if (data.success) setSystemInfo(data.system);
-    } catch (error) { console.error('Error fetching system info:', error); }
-  }, []);
-
-  const fetchDemoMode = useCallback(async () => {
-    try {
-      const res = await fetch('/api/demo-mode');
-      const data = await res.json();
-      if (data.success) {
-        setDemoMode({ enabled: !!data.enabled, enforcedExperience: data.enforcedExperience || null, allowedEndpoints: data.allowedEndpoints || [] });
-      }
-    } catch (error) { console.error('Error fetching demo mode:', error); }
-  }, []);
-
-  const fetchMetrics = useCallback(async () => {
-    try {
-      const [summary, safety, feedback, errors] = await Promise.all([
-        fetch('/api/metrics/summary').then(r => r.json()),
-        fetch('/api/metrics/safety').then(r => r.json()),
-        fetch('/api/metrics/feedback').then(r => r.json()),
-        fetch('/api/metrics/errors').then(r => r.json()),
-      ]);
-      if (summary.success) setMetricsSummary(summary.summary);
-      if (safety.success) setMetricsSafety(safety.safety);
-      if (feedback.success) setMetricsFeedback(feedback.feedback);
-      if (errors.success) setMetricsErrors(errors.errors);
-    } catch (error) { console.error('Error fetching metrics:', error); }
-  }, []);
 
   // ── Main data fetch effect ────────────────────────────────────────────────
   useEffect(() => {
@@ -348,115 +256,7 @@ function App() {
     });
   };
 
-  // Hub experience chips pass the chosen key; other callers pass nothing (or a click event).
-  const createSession = async (experienceKey) => {
-    const experience = typeof experienceKey === 'string' ? experienceKey : selectedExperience;
-    if (experience !== selectedExperience) setSelectedExperience(experience);
-    try {
-      const availableEndpoints = getAvailableEndpoints(experience);
-      const onlineEndpoints = availableEndpoints.filter((key) => {
-        const ep = dockerStatus?.endpoints?.[key];
-        if (dockerStatus?.endpoints) return ep ? ep.live === true : false;
-        return true;
-      });
-      const pool = onlineEndpoints.length ? onlineEndpoints : availableEndpoints;
-      const endpoint = pool.includes(currentEndpoint) ? currentEndpoint : pool[0];
-      const model = getPreferredModelForEndpoint(endpoint);
-      const res = await fetch('/api/sessions', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ model, endpoint, userId: userId.current, userRole: getUserRole(), experience }),
-      });
-      const data = await res.json();
-      if (data.success) {
-        setCurrentEndpoint(data.session.endpoint);
-        setCurrentModel(data.session.model);
-        setActiveSession(data.session.id);
-        fetchSessions();
-      }
-    } catch (error) { toast.error(`Failed to create session: ${error.message}`); }
-  };
   createSessionRef.current = createSession;
-
-  const renameSession = async (id, name) => {
-    if (!name?.trim()) return;
-    try {
-      const res = await fetch(`/api/sessions/${id}/name`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: name.trim() }),
-      });
-      const data = await res.json();
-      if (data.success) { fetchSessions(); toast.success('Session renamed'); }
-      else toast.error(data.error || 'Rename failed');
-    } catch (err) { toast.error(`Rename failed: ${err.message}`); }
-  };
-
-  const deleteSession = async (id) => {
-    try {
-      await fetch(`/api/sessions/${id}`, { method: 'DELETE' });
-      if (activeSession === id) setActiveSession(null);
-      fetchSessions();
-    } catch (error) { toast.error(`Delete failed: ${error.message}`); }
-  };
-
-  const forkSession = async (sessionId, messageIndex) => {
-    try {
-      const res = await fetch(`/api/sessions/${sessionId}/fork`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ atMessageIndex: messageIndex }),
-      });
-      const data = await res.json();
-      if (!data.success) { toast.error(data.error || 'Fork failed'); return; }
-      toast.success?.(`Forked: ${data.session.name} (${data.session.messageCount} messages)`);
-      fetchSessions();
-      setActiveSession(data.session.id);
-    } catch (err) { toast.error(`Fork failed: ${err.message}`); }
-  };
-
-  const sendFeedback = async (messageIndex, positive) => {
-    if (!activeSession) return;
-    const targetMessage = activeSessionMessages[messageIndex];
-    if (!targetMessage || targetMessage.role !== 'assistant' || targetMessage.feedback) return;
-    try {
-      const res = await fetch(`/api/sessions/${activeSession}/feedback`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ messageIndex, positive }),
-      });
-      const data = await res.json();
-      if (!data.success) { toast.error(data.error || 'Failed to send feedback'); return; }
-      setActiveSessionMessages((prev) => prev.map((msg, idx) => (idx === messageIndex ? { ...msg, feedback: positive ? 'up' : 'down' } : msg)));
-    } catch (error) { toast.error(`Failed to send feedback: ${error.message}`); }
-  };
-
-  const switchEndpoint = async (endpoint, model, prevEndpoint, prevModel) => {
-    const sessionId = activeSession;
-    if (!sessionId) return;
-    const serial = (endpointSwitchSerialRef.current[sessionId] || 0) + 1;
-    endpointSwitchSerialRef.current[sessionId] = serial;
-    try {
-      const res = await fetch(`/api/sessions/${sessionId}/model`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ endpoint, model }),
-      });
-      const data = await res.json();
-      const isLatest = endpointSwitchSerialRef.current[sessionId] === serial && activeSessionRef.current === sessionId;
-      if (!data.success) {
-        toast.error(data.error || data.message || 'Failed to switch model');
-        if (isLatest) { setCurrentEndpoint(prevEndpoint); setCurrentModel(prevModel); }
-        return;
-      }
-      if (isLatest) { setCurrentEndpoint(endpoint); setCurrentModel(model); }
-      fetchSessions();
-    } catch (error) {
-      const isLatest = endpointSwitchSerialRef.current[sessionId] === serial && activeSessionRef.current === sessionId;
-      toast.error(`Model switch failed: ${error.message}`);
-      if (isLatest) { setCurrentEndpoint(prevEndpoint); setCurrentModel(prevModel); }
-    }
-  };
 
   const handleEndpointSelection = (endpoint) => {
     const model = getPreferredModelForEndpoint(endpoint);
