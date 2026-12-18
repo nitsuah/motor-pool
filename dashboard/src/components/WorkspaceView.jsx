@@ -1,31 +1,25 @@
 import React, { useRef, useEffect, useState, useCallback } from 'react';
-import { EXPERIENCE_TOOLS } from '../constants/app-config.js';
-import GitLogTab from './GitLogTab.jsx';
-import TasksPanel from './TasksPanel.jsx';
+import WsToolbar from './WsToolbar.jsx';
+import WsBottomPanel from './WsBottomPanel.jsx';
 
 export default function WorkspaceView({
-  dockerStatus,
-  workspacePath, workspaceLs, openFiles, setOpenFiles, activeFilePath, setActiveFilePath,
-  workspaceGitStatus, workspaceBranches, wsNewBranch, setWsNewBranch,
-  wsGitBusy, wsGitMsg, wsGitPopover, setWsGitPopover, wsGitPopoverRef,
-  workspaceCommitMsg, setWorkspaceCommitMsg, workspaceActions,
-  wsShowExplorer, setWsShowExplorer,
-  wsSearch, setWsSearch, wsSearchResults, setWsSearchResults, wsSearchBusy,
-  wsNewName, setWsNewName, wsCreateMode, setWsCreateMode, wsRenaming, setWsRenaming,
-  wsBottomTab, setWsBottomTab, termHistory, setTermHistory, termInput, setTermInput, termBusy, termEndRef,
-  wsExplorerWidth, wsBottomHeight,
-  browseWorkspace, openWorkspaceFile, closeFile, refreshWorkspaceGit, fetchArtifacts, fetchBranches,
-  commitWorkspace, pushWorkspace, saveWorkspaceFile, runTermCommand, handleTermKeyDown,
-  startExplorerResize, startBottomResize, deleteWorkspaceEntry, createWorkspaceEntry,
-  moveWorkspaceEntry, renameWorkspaceEntry, searchWorkspace, checkoutBranch, pullBranch, discardFile,
-  artifactFiles,
-  tasks, taskTitle, setTaskTitle, taskDescription, setTaskDescription, taskPriority, setTaskPriority,
-  taskExperience, setTaskExperience,
-  createTask, updateTask, updateTaskStatus, dispatchTask, deleteTask, clearCompletedTasks,
-  activeSession, setActiveSession, fetchSessionDetails, setActiveTab,
-  selectedExperience,
-  contentClients, contentFiles, contentExpanded, setContentExpanded,
-  fetchContentClients, fetchContentFiles, downloadContentFile,
+   dockerStatus, workspacePath, workspaceLs, openFiles, setOpenFiles, activeFilePath,
+   setActiveFilePath, workspaceGitStatus, workspaceBranches, wsNewBranch, setWsNewBranch, wsGitBusy,
+   wsGitMsg, wsGitPopover, setWsGitPopover, wsGitPopoverRef, workspaceCommitMsg,
+   setWorkspaceCommitMsg, workspaceActions, wsShowExplorer, setWsShowExplorer, wsSearch,
+   setWsSearch, wsSearchResults, setWsSearchResults, wsSearchBusy, wsNewName, setWsNewName,
+   wsCreateMode, setWsCreateMode, wsRenaming, setWsRenaming, wsBottomTab, setWsBottomTab,
+   termHistory, setTermHistory, termInput, setTermInput, termBusy, termEndRef, wsExplorerWidth,
+   wsBottomHeight, browseWorkspace, openWorkspaceFile, closeFile, refreshWorkspaceGit,
+   fetchArtifacts, fetchBranches, commitWorkspace, pushWorkspace, saveWorkspaceFile,
+   handleTermKeyDown, startExplorerResize, startBottomResize, deleteWorkspaceEntry,
+   createWorkspaceEntry, moveWorkspaceEntry, renameWorkspaceEntry, searchWorkspace, checkoutBranch,
+   pullBranch, discardFile, artifactFiles, tasks, taskTitle, setTaskTitle, taskDescription,
+   setTaskDescription, taskPriority, setTaskPriority, taskExperience, setTaskExperience, createTask,
+   updateTask, updateTaskStatus, dispatchTask, deleteTask, clearCompletedTasks, activeSession,
+   setActiveSession, fetchSessionDetails, setActiveTab, selectedExperience, contentClients,
+   contentFiles, contentExpanded, setContentExpanded, fetchContentClients, fetchContentFiles,
+   downloadContentFile,
 }) {
   const termInputRef = useRef(null);
   const [sessionOutputs, setSessionOutputs] = useState([]);
@@ -92,121 +86,30 @@ export default function WorkspaceView({
       .catch(() => setSessionOutputs([]));
   }, [wsBottomTab, activeSession]);
 
+  const toolbarProps = {
+    dockerStatus, workspaceBranches, workspaceGitStatus, wsNewBranch, setWsNewBranch, wsGitBusy,
+    wsGitMsg, wsGitPopover, setWsGitPopover, wsGitPopoverRef, workspaceCommitMsg,
+    setWorkspaceCommitMsg, workspaceActions, wsShowExplorer, setWsShowExplorer, browseWorkspace,
+    openWorkspaceFile, refreshWorkspaceGit, fetchBranches, commitWorkspace, pushWorkspace,
+    checkoutBranch, pullBranch, discardFile, workspacePath,
+  };
+
+  const bottomPanelProps = {
+    dockerStatus, wsBottomTab, setWsBottomTab, termHistory, setTermHistory, termInput, setTermInput,
+    termBusy, termEndRef, wsBottomHeight, fetchArtifacts, handleTermKeyDown, artifactFiles, tasks,
+    taskTitle, setTaskTitle, taskDescription, setTaskDescription, taskPriority, setTaskPriority,
+    taskExperience, setTaskExperience, createTask, updateTask, updateTaskStatus, dispatchTask,
+    deleteTask, clearCompletedTasks, activeSession, setActiveSession, fetchSessionDetails,
+    setActiveTab, selectedExperience, contentClients, contentFiles, contentExpanded,
+    setContentExpanded, fetchContentClients, fetchContentFiles, downloadContentFile, sessionOutputs,
+    setSessionOutputs,
+  };
+
   return (
     <div className="workspace-view">
 
       {/* ── Workspace toolbar with compact git ─────────────────────── */}
-      <div className="ws-toolbar">
-        <div className="ws-toolbar-left">
-          {dockerStatus?.workspace?.configured ? (
-            <>
-              <span className="ws-root-label" title={dockerStatus.workspace.root}>⎇</span>
-              {workspaceBranches.branches.length > 0 || workspaceGitStatus?.branch ? (
-                wsNewBranch !== null ? (
-                  /* New-branch inline input — shown when user picks "New branch…" */
-                  <div className="ws-new-branch-inline">
-                    <input
-                      className="ws-new-branch-input"
-                      autoFocus
-                      type="text"
-                      placeholder="new-branch-name…"
-                      value={wsNewBranch}
-                      onChange={e => setWsNewBranch(e.target.value)}
-                      onKeyDown={e => {
-                        if (e.key === 'Enter' && wsNewBranch) checkoutBranch(wsNewBranch, true);
-                        if (e.key === 'Escape') setWsNewBranch(null);
-                      }}
-                    />
-                    <button className="ws-git-icon-btn" disabled={!wsNewBranch || wsGitBusy === 'checkout'} onClick={() => checkoutBranch(wsNewBranch, true)} title="Create & checkout branch">
-                      <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="1.8"><polyline points="3,8 8,13 13,8"/><line x1="8" y1="3" x2="8" y2="13"/></svg>
-                    </button>
-                    <button className="ws-git-icon-btn" onClick={() => setWsNewBranch(null)} title="Cancel">✕</button>
-                  </div>
-                ) : (
-                  <select
-                    className="ws-branch-select-inline"
-                    value={workspaceBranches.current || workspaceGitStatus?.branch || ''}
-                    onChange={e => {
-                      if (e.target.value === '__new__') { setWsNewBranch(''); }
-                      else checkoutBranch(e.target.value);
-                    }}
-                    disabled={wsGitBusy === 'checkout'}
-                    title="Switch branch"
-                  >
-                    {workspaceBranches.branches.map(b => <option key={b} value={b}>{b}</option>)}
-                    {workspaceBranches.remotes
-                      .filter(r => !workspaceBranches.branches.includes(r.replace(/^origin\//, '')))
-                      .map(r => <option key={r} value={r}>{r}</option>)}
-                    <option value="__new__">+ New branch…</option>
-                  </select>
-                )
-              ) : null}
-            </>
-          ) : (
-            <span className="ws-root-label" style={{ opacity: 0.45 }}>No workspace</span>
-          )}
-        </div>
-        <div className="ws-toolbar-right">
-          {dockerStatus?.workspace?.configured && (
-            <>
-              {workspaceGitStatus?.dirty && (
-                <div className="ws-git-inline" ref={wsGitPopoverRef}>
-                  <button
-                    className={`ws-changes-btn ${wsGitPopover ? 'active' : ''}`}
-                    onClick={() => setWsGitPopover(p => !p)}
-                    title="View changes and commit"
-                  >
-                    {workspaceGitStatus.files.length} change{workspaceGitStatus.files.length !== 1 ? 's' : ''} ●
-                  </button>
-                  {wsGitPopover && (
-                    <div className="ws-git-popover">
-                      <div className="ws-git-popover-files">
-                        {workspaceGitStatus.files.map(f => (
-                          <div key={f.file} className="ws-popover-file">
-                            <code className="ws-git-status-code">{f.status}</code>
-                            <span className="ws-changed-file-name" onClick={() => { openWorkspaceFile(f.file); setWsGitPopover(false); }}>{f.file}</span>
-                            <button className="ws-entry-btn ws-entry-btn-del" title="Discard" disabled={wsGitBusy === 'discard'} onClick={() => discardFile(f.file)}>↩</button>
-                          </div>
-                        ))}
-                      </div>
-                      <div className="ws-git-popover-commit">
-                        <input
-                          className="workspace-commit-msg"
-                          type="text"
-                          placeholder="Commit message…"
-                          value={workspaceCommitMsg}
-                          onChange={e => setWorkspaceCommitMsg(e.target.value)}
-                          onKeyDown={e => e.key === 'Enter' && commitWorkspace()}
-                        />
-                        <button className="btn-docker-action" disabled={!workspaceCommitMsg || workspaceActions.committing} onClick={commitWorkspace}>
-                          {workspaceActions.committing ? '…' : '✓ Commit'}
-                        </button>
-                      </div>
-                      {wsGitMsg && <div className={`ws-git-msg ${wsGitMsg.startsWith('✗') ? 'err' : 'ok'}`}>{wsGitMsg}</div>}
-                    </div>
-                  )}
-                </div>
-              )}
-              <button className="ws-git-icon-btn" disabled={wsGitBusy === 'pull'} onClick={pullBranch} title="Pull">
-                {wsGitBusy === 'pull' ? <span style={{fontSize:'0.75rem'}}>…</span> : (
-                  <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.8"><line x1="8" y1="2" x2="8" y2="11"/><polyline points="4,7 8,12 12,7"/><line x1="3" y1="14" x2="13" y2="14"/></svg>
-                )}
-              </button>
-              <button className="ws-git-icon-btn" disabled={workspaceActions.pushing} onClick={pushWorkspace} title="Push">
-                {workspaceActions.pushing ? <span style={{fontSize:'0.75rem'}}>…</span> : (
-                  <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.8"><line x1="8" y1="14" x2="8" y2="5"/><polyline points="4,9 8,4 12,9"/><line x1="3" y1="2" x2="13" y2="2"/></svg>
-                )}
-              </button>
-              <button className="ws-git-icon-btn" disabled={!!wsGitBusy} onClick={() => { refreshWorkspaceGit(); fetchBranches(); }} title="Sync / Refresh">
-                <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M13.5 8A5.5 5.5 0 1 1 8 2.5c1.8 0 3.4.87 4.4 2.2"/><polyline points="10,1 13,5 9,5"/></svg>
-              </button>
-              {workspaceActions.error && <span className="ws-git-err-icon" title={workspaceActions.error}>⚠</span>}
-              <button className={`icon-btn ${wsShowExplorer ? 'active' : ''}`} onClick={() => setWsShowExplorer(p => !p)} title="Toggle Explorer">≡</button>
-              <button className="icon-btn" onClick={() => { browseWorkspace(workspacePath); refreshWorkspaceGit(); fetchBranches(); }} title="Refresh">↻</button>
-            </>
-          )}
-        </div>
-      </div>
+      <WsToolbar {...toolbarProps} />
 
       {/* ── IDE 2-panel area ──────────────────────────────────────── */}
       {!dockerStatus?.workspace?.configured ? (
@@ -466,160 +369,7 @@ export default function WorkspaceView({
       <div className="ws-bottom-resize-handle" onMouseDown={startBottomResize} />
 
       {/* ── Bottom tabbed panel ───────────────────────────────────── */}
-      <div className="ws-bottom-panel-outer" style={{ height: wsBottomHeight }}>
-        <div className="ws-bottom-tabs-bar">
-          {[
-            { key: 'terminal', label: 'TERMINAL' },
-            { key: 'tasks', label: 'TASKS' },
-            { key: 'git-log', label: 'GIT LOG' },
-            { key: 'artifacts', label: 'ARTIFACTS' },
-            { key: 'output', label: 'OUTPUT' },
-          ].map(({ key, label }) => (
-            <button key={key} className={`ws-bottom-tab-btn ${wsBottomTab === key ? 'active' : ''}`} onClick={() => setWsBottomTab(key)}>
-              {label}
-              {key === 'tasks' && tasks.filter(t => t.status !== 'completed').length > 0 && (
-                <span className="ws-tab-badge">{tasks.filter(t => t.status !== 'completed').length}</span>
-              )}
-            </button>
-          ))}
-          <div className="ws-bottom-tabs-spacer" />
-          {wsBottomTab === 'terminal' && (
-            <button className="ws-bottom-tab-action" onClick={() => setTermHistory([])} title="Clear terminal">⌫ Clear</button>
-          )}
-        </div>
-        <div className="ws-bottom-tab-content">
-
-          {wsBottomTab === 'terminal' && (
-            <div className="ws-terminal">
-              <div className="ws-term-history">
-                {termHistory.length === 0 && (
-                  <div className="ws-term-welcome">Connected to workspace shell. Type a command to begin.</div>
-                )}
-                {termHistory.map((entry, i) => (
-                  <div key={i} className="ws-term-entry">
-                    <div className="ws-term-cmd"><span className="ws-term-prompt">$</span> {entry.cmd}</div>
-                    {entry.stdout && <pre className="ws-term-stdout">{entry.stdout}</pre>}
-                    {entry.stderr && <pre className="ws-term-stderr">{entry.stderr}</pre>}
-                    {entry.exitCode != null && entry.exitCode !== 0 && (
-                      <div className="ws-term-exit">exit {entry.exitCode}</div>
-                    )}
-                  </div>
-                ))}
-                <div ref={termEndRef} />
-              </div>
-              <div className="ws-term-input-row">
-                <span className="ws-term-prompt">$</span>
-                <input
-                  ref={termInputRef}
-                  className="ws-term-input"
-                  type="text"
-                  value={termInput}
-                  onChange={e => setTermInput(e.target.value)}
-                  onKeyDown={e => {
-                    handleTermKeyDown(e, termInput);
-                    if (e.key === 'Enter') setTimeout(() => termInputRef.current?.focus(), 100);
-                  }}
-                  placeholder={termBusy ? 'Running…' : 'Enter command…'}
-                  disabled={termBusy}
-                  spellCheck={false}
-                  autoComplete="off"
-                />
-                {termBusy && <span className="ws-term-busy">⟳</span>}
-              </div>
-            </div>
-          )}
-
-          {wsBottomTab === 'tasks' && (
-            <TasksPanel
-              tasks={tasks} taskTitle={taskTitle} setTaskTitle={setTaskTitle}
-              taskDescription={taskDescription} setTaskDescription={setTaskDescription}
-              taskPriority={taskPriority} setTaskPriority={setTaskPriority}
-              taskExperience={taskExperience} setTaskExperience={setTaskExperience}
-              createTask={createTask} updateTask={updateTask} updateTaskStatus={updateTaskStatus}
-              deleteTask={deleteTask} dispatchTask={dispatchTask}
-              clearCompletedTasks={clearCompletedTasks}
-              setActiveSession={setActiveSession} fetchSessionDetails={fetchSessionDetails}
-              setActiveTab={setActiveTab}
-            />
-          )}
-
-          {wsBottomTab === 'git-log' && (
-            <GitLogTab workspaceConfigured={!!dockerStatus?.workspace?.configured} />
-          )}
-
-          {wsBottomTab === 'artifacts' && (
-            <div className="ws-artifacts-tab">
-              <div className="ws-tab-header">
-                <span>ARTIFACTS</span>
-                <button className="icon-btn" onClick={fetchArtifacts} title="Refresh">↻</button>
-              </div>
-              {!dockerStatus?.workspace?.configured ? (
-                <div className="ws-files-empty">Workspace not configured.</div>
-              ) : artifactFiles.length === 0 ? (
-                <div className="ws-files-empty">Research Mode saves files here.</div>
-              ) : artifactFiles.map(f => (
-                <div key={f.name} className="ws-file-row">
-                  <span>{f.name}</span>
-                  <a href={`/api/artifacts/${encodeURIComponent(f.name)}/download`} download className="ws-file-link">↓ download</a>
-                  <a href={`/api/workspace/read?path=${encodeURIComponent('artifacts/' + f.name)}`} target="_blank" rel="noreferrer" className="ws-file-link">↗ view</a>
-                </div>
-              ))}
-            </div>
-          )}
-
-          {wsBottomTab === 'output' && (
-            <div className="ws-output-tab">
-              {/* Session-level outputs */}
-              {activeSession && sessionOutputs.length > 0 && (
-                <>
-                  <div className="ws-tab-header">
-                    <span>SESSION OUTPUTS</span>
-                    <button className="icon-btn" onClick={() => fetch(`/api/sessions/${activeSession}/outputs`).then(r => r.json()).then(d => setSessionOutputs(Array.isArray(d) ? d : []))} title="Refresh">↻</button>
-                  </div>
-                  {sessionOutputs.map(f => (
-                    <div key={f.filename} className="ws-file-row">
-                      <span>{f.filename}</span>
-                      <a href={`/api/sessions/${activeSession}/outputs/${encodeURIComponent(f.filename)}`} download className="ws-file-link">↓</a>
-                    </div>
-                  ))}
-                </>
-              )}
-              {/* Tool-backed content client outputs */}
-              {EXPERIENCE_TOOLS[selectedExperience] ? (
-                <>
-                  <div className="ws-tab-header">
-                    <span>OUTPUT FILES</span>
-                    <button className="icon-btn" onClick={fetchContentClients} title="Refresh">↻</button>
-                  </div>
-                  {contentClients.length === 0 ? (
-                    <div className="ws-files-empty">No output yet.</div>
-                  ) : contentClients.map(slug => (
-                    <div key={slug} style={{ fontSize: '0.82rem', marginBottom: '0.3rem' }}>
-                      <div className="ws-file-group-header" onClick={() => { const next = !contentExpanded[slug]; setContentExpanded(prev => ({ ...prev, [slug]: next })); if (next && !contentFiles[slug]) fetchContentFiles(slug); }}>
-                        {contentExpanded[slug] ? '▼' : '▶'} {slug}
-                      </div>
-                      {contentExpanded[slug] && (
-                        <div style={{ paddingLeft: '0.7rem' }}>
-                          {!contentFiles[slug] && <div style={{ opacity: 0.5 }}>Loading…</div>}
-                          {contentFiles[slug]?.map(f => (
-                            <div key={f.path} className="ws-file-row">
-                              <span>{f.path}</span>
-                              <button className="btn-docker-action" style={{ fontSize: '0.65rem', padding: '0.08rem 0.3rem' }} onClick={() => downloadContentFile(slug, f.path)}>↓</button>
-                            </div>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  ))}
-                </>
-              ) : (!activeSession || sessionOutputs.length === 0) && (
-                <div className="ws-files-empty">No output files available.</div>
-              )}
-            </div>
-          )}
-
-        </div>
-      </div>
+      <WsBottomPanel {...bottomPanelProps} />
     </div>
   );
 }
