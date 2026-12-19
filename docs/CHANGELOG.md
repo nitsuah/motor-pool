@@ -51,6 +51,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- Tests: add /api/imps routes to server characterization fixture (#397)
+
 - Runtime endpoint registry mutations now require an operator or superadmin principal; dispatchers and dashboard-token-only callers cannot change outbound endpoint URLs or provider credentials.
 - Dashboard session routes now scope reads and actions to the session's owning principal (#275).
 
