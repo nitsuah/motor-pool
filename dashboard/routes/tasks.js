@@ -1,4 +1,6 @@
 import express from 'express';
+import { createJobQueue } from '../modules/job-queue.js';
+import { getPool, initPersistence } from '../persistence.js';
 
 export function createTasksRouter({ tasks, sessions, eventBus, logStructured, normalizeTaskStatus, normalizeTaskPriority, buildTaskSummary, resolveTaskAssignment }) {
   const router = express.Router();
@@ -224,6 +226,145 @@ export function createTasksRouter({ tasks, sessions, eventBus, logStructured, no
     sessionTasks.forEach((t) => { byStatus[t.status] = (byStatus[t.status] || 0) + 1; });
 
     res.json({ success: true, tasks: sessionTasks, summary: { total: sessionTasks.length, byStatus } });
+  });
+
+  // ============ IMPS JOB QUEUE ENDPOINTS ============
+  // Principal is attached by principalAuth middleware
+  function getJobQueue(req) {
+    const principalId = req.principal?.id;
+    const workerId = req.principal?.id || `worker-${Date.now()}`;
+    if (!principalId) return null;
+    return createJobQueue({ principalId, workerId, leaseSeconds: 300 });
+  }
+
+  router.post('/imps', express.json(), async (req, res) => {
+    const queue = getJobQueue(req);
+    if (!queue) return res.status(401).json({ success: false, error: 'Principal not found' });
+
+    const { type = 'imp', payload = {} } = req.body || {};
+    try {
+      const jobId = `${type}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      const pool = getPool();
+      if (!pool) return res.status(503).json({ success: false, error: 'Database not available' });
+
+      await pool.query(
+        `INSERT INTO jobs (id, principal_id, type, payload, status, max_attempts)
+         VALUES ($1, $2, $3, $4, 'pending', 2)`,
+        [jobId, req.principal.id, type, JSON.stringify(payload)]
+      );
+
+      const job = await queue.get(jobId);
+      res.json({ success: true, job });
+    } catch (err) {
+      logStructured?.('error', 'imp_create_failed', { error: err.message });
+      res.status(500).json({ success: false, error: 'Failed to create job' });
+    }
+  });
+
+  router.get('/imps', async (req, res) => {
+    const queue = getJobQueue(req);
+    if (!queue) return res.status(401).json({ success: false, error: 'Principal not found' });
+
+    const { status } = req.query;
+    try {
+      const jobs = await queue.list(status);
+      res.json({ success: true, jobs, total: jobs.length });
+    } catch (err) {
+      logStructured?.('error', 'imp_list_failed', { error: err.message });
+      res.status(500).json({ success: false, error: 'Failed to list jobs' });
+    }
+  });
+
+  router.get('/imps/:id', async (req, res) => {
+    const queue = getJobQueue(req);
+    if (!queue) return res.status(401).json({ success: false, error: 'Principal not found' });
+
+    try {
+      const job = await queue.get(req.params.id);
+      if (!job) return res.status(404).json({ success: false, error: 'Job not found' });
+      if (job.principal_id !== req.principal.id) return res.status(403).json({ success: false, error: 'Forbidden' });
+      res.json({ success: true, job });
+    } catch (err) {
+      logStructured?.('error', 'imp_get_failed', { error: err.message });
+      res.status(500).json({ success: false, error: 'Failed to get job' });
+    }
+  });
+
+  router.post('/imps/:id/claim', async (req, res) => {
+    const queue = getJobQueue(req);
+    if (!queue) return res.status(401).json({ success: false, error: 'Principal not found' });
+
+    try {
+      const job = await queue.claim();
+      if (!job) return res.status(404).json({ success: false, error: 'No pending jobs' });
+      if (job.principal_id !== req.principal.id) return res.status(403).json({ success: false, error: 'Forbidden' });
+      res.json({ success: true, job });
+    } catch (err) {
+      logStructured?.('error', 'imp_claim_failed', { error: err.message });
+      res.status(500).json({ success: false, error: 'Failed to claim job' });
+    }
+  });
+
+  router.post('/imps/:id/heartbeat', async (req, res) => {
+    const queue = getJobQueue(req);
+    if (!queue) return res.status(401).json({ success: false, error: 'Principal not found' });
+
+    try {
+      const ok = await queue.heartbeat(req.params.id);
+      if (!ok) return res.status(403).json({ success: false, error: 'Cannot heartbeat (not claimer or not claimed)' });
+      const job = await queue.get(req.params.id);
+      res.json({ success: true, job });
+    } catch (err) {
+      logStructured?.('error', 'imp_heartbeat_failed', { error: err.message });
+      res.status(500).json({ success: false, error: 'Failed to heartbeat' });
+    }
+  });
+
+  router.post('/imps/:id/complete', express.json(), async (req, res) => {
+    const queue = getJobQueue(req);
+    if (!queue) return res.status(401).json({ success: false, error: 'Principal not found' });
+
+    const { result = {} } = req.body || {};
+    try {
+      const ok = await queue.complete(req.params.id, result);
+      if (!ok) return res.status(403).json({ success: false, error: 'Cannot complete (not claimer or not claimed)' });
+      const job = await queue.get(req.params.id);
+      res.json({ success: true, job });
+    } catch (err) {
+      logStructured?.('error', 'imp_complete_failed', { error: err.message });
+      res.status(500).json({ success: false, error: 'Failed to complete job' });
+    }
+  });
+
+  router.post('/imps/:id/fail', express.json(), async (req, res) => {
+    const queue = getJobQueue(req);
+    if (!queue) return res.status(401).json({ success: false, error: 'Principal not found' });
+
+    const { error = 'Unknown error' } = req.body || {};
+    try {
+      const result = await queue.fail(req.params.id, error);
+      if (!result) return res.status(403).json({ success: false, error: 'Cannot fail (not claimer or not claimed)' });
+      const job = await queue.get(req.params.id);
+      res.json({ success: true, job, requeued: result.requeued, attempts: result.attempts, maxAttempts: result.maxAttempts });
+    } catch (err) {
+      logStructured?.('error', 'imp_fail_failed', { error: err.message });
+      res.status(500).json({ success: false, error: 'Failed to fail job' });
+    }
+  });
+
+  router.post('/imps/:id/cancel', async (req, res) => {
+    const queue = getJobQueue(req);
+    if (!queue) return res.status(401).json({ success: false, error: 'Principal not found' });
+
+    try {
+      const ok = await queue.cancel(req.params.id);
+      if (!ok) return res.status(403).json({ success: false, error: 'Cannot cancel (not owner or not cancellable)' });
+      const job = await queue.get(req.params.id);
+      res.json({ success: true, job });
+    } catch (err) {
+      logStructured?.('error', 'imp_cancel_failed', { error: err.message });
+      res.status(500).json({ success: false, error: 'Failed to cancel job' });
+    }
   });
 
   return router;
