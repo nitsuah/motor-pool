@@ -412,7 +412,15 @@
     "get /tasks/:id",
     "put /tasks/:id",
     "delete /tasks/:id",
-    "get /sessions/:id/tasks"
+    "get /sessions/:id/tasks",
+    "post /imps",
+    "get /imps",
+    "get /imps/:id",
+    "post /imps/:id/claim",
+    "post /imps/:id/heartbeat",
+    "post /imps/:id/complete",
+    "post /imps/:id/fail",
+    "post /imps/:id/cancel"
    ]
   },
   {
