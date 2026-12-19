@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Persistence: add `jobs` and `job_events` tables for the durable job queue (claim/lease/heartbeat/requeue/cancel/complete with fencing); new helpers exported from `persistence.js` (#388).
 - Refactor: moved the `GET /system/services` route out of `routes/docker.js` into `routes/docker-system-services.js`; routes and behaviour are unchanged (#382).
 - Tests: split `workspace-fd-verify.js` into two files plus a shared fixture in `tests/helpers/`; every assertion is kept (#374).
 - Dashboard: split `WorkspaceView.jsx` into `WsToolbar.jsx` and `WsBottomPanel.jsx` presentational components (no behavior change; #373).
