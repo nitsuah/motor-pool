@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Tests: record the `/api/imps` routes in the server characterization fixture so the route-inventory check passes on master again.
 - Imps API: add `/api/imps` CRUD endpoints in `routes/tasks.js` (create, list, get, claim, heartbeat, complete, fail, cancel) with principal/worker fencing; tests in `imps-api.test.js` (#393).
 - Job queue: add `job-queue.js` module wrapping persistence helpers (`claimNextJob`, `heartbeatJob`, `completeJob`, `failJob`, `cancelJob`, `reapStaleJobs`, `getJob`, `listJobs`) with `createJobQueue` factory; tests in `job-queue-module.test.js` (#390).
 - Persistence: add `jobs` and `job_events` tables for the durable job queue (claim/lease/heartbeat/requeue/cancel/complete with fencing); new helpers exported from `persistence.js` (#388).
