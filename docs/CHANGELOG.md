@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- CI: bump the Playwright image pin to v1.66.1 to match the lockfile so the journeys workflow can find its browsers.
+
 - Tests: record the `/api/imps` routes in the server characterization fixture so the route-inventory check passes on master again.
 - Imps API: add `/api/imps` CRUD endpoints in `routes/tasks.js` (create, list, get, claim, heartbeat, complete, fail, cancel) with principal/worker fencing; tests in `imps-api.test.js` (#393).
 - Job queue: add `job-queue.js` module wrapping persistence helpers (`claimNextJob`, `heartbeatJob`, `completeJob`, `failJob`, `cancelJob`, `reapStaleJobs`, `getJob`, `listJobs`) with `createJobQueue` factory; tests in `job-queue-module.test.js` (#390).
