@@ -36,6 +36,7 @@ const BASH_BLOCKLIST = ['rm -rf /', 'dd if=', ':(){ :|:& };:', '> /dev/sd', 'mkf
 function isRealPathInside(root, abs) {
   // Defensive: ensure abs is absolute and within root before any filesystem ops
   if (!abs || typeof abs !== 'string') return false;
+  // nosemgrep: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal -- root is the configured workspace root
   const lexicalRoot = resolvePath(root);
   const lexicalPrefix = lexicalRoot.endsWith(sep) ? lexicalRoot : lexicalRoot + sep;
   if (abs !== lexicalRoot && !abs.startsWith(lexicalPrefix)) return false;
@@ -54,6 +55,7 @@ function isRealPathInside(root, abs) {
     if (p === null) return false;
     try {
       const real = realpathSync(p);
+      // nosemgrep: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal -- this result is only compared with the real root; tail holds basenames of a checked path
       const full = tail.length ? resolvePath(real, ...tail) : real;
       return full === rootReal || full.startsWith(rootPrefix);
     } catch {
@@ -72,6 +74,7 @@ function isRealPathInside(root, abs) {
 export function createWorkspaceRouter(WORKSPACE_ROOT) {
   const router = express.Router();
   if (WORKSPACE_ROOT) warnIfPinningOptOut();
+  // nosemgrep: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal -- WORKSPACE_ROOT is operator configuration
   const ROOT_ABS = WORKSPACE_ROOT ? resolvePath(WORKSPACE_ROOT) : null;
   const ROOT_PREFIX = ROOT_ABS && (ROOT_ABS.endsWith(sep) ? ROOT_ABS : ROOT_ABS + sep);
 
@@ -79,8 +82,10 @@ export function createWorkspaceRouter(WORKSPACE_ROOT) {
     if (!WORKSPACE_ROOT || typeof reqPath !== 'string') return null;
     if (reqPath.includes('\0')) return null;
     const safe = reqPath ? reqPath.replace(/\\/g, '/').replace(/^\/+/, '') : '';
+    // nosemgrep: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal -- WORKSPACE_ROOT is operator configuration
     const rootAbs = resolvePath(WORKSPACE_ROOT);
     const rootPrefix = rootAbs.endsWith(sep) ? rootAbs : rootAbs + sep;
+    // nosemgrep: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal -- the next lines refuse any result outside the root, then check its real path
     const abs = resolvePath(rootAbs, safe);
     // The containment check and the returned value are the same resolved string.
     if (abs !== rootAbs && !abs.startsWith(rootPrefix)) return null;
@@ -185,6 +190,7 @@ export function createWorkspaceRouter(WORKSPACE_ROOT) {
     const abs = resolveWorkspacePath(reqPath);
     if (!abs || abs === ROOT_ABS) return res.status(400).json({ error: 'Invalid path' }); // the root itself is never a target (also when it is a filesystem root)
     if (!abs.startsWith(ROOT_PREFIX)) return res.status(400).json({ error: 'Invalid path' });
+    // nosemgrep: javascript.express.security.audit.express-path-join-resolve-traversal.express-path-join-resolve-traversal, javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal -- abs was accepted by resolveWorkspacePath, and the parent is checked against the root below
     const parentAbs = resolvePath(abs, '..');
 
     let fh;

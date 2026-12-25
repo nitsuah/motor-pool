@@ -11,6 +11,8 @@ updates:
       day: 'monday'
       time: '09:00'
     open-pull-requests-limit: 10
+    cooldown:
+      default-days: 7
     reviewers:
       - 'nitsuah'
     assignees:
@@ -34,6 +36,8 @@ updates:
       day: 'monday'
       time: '09:00'
     open-pull-requests-limit: 10
+    cooldown:
+      default-days: 7
     reviewers:
       - 'nitsuah'
     assignees:
@@ -57,6 +61,8 @@ updates:
       day: 'monday'
       time: '09:00'
     open-pull-requests-limit: 5
+    cooldown:
+      default-days: 7
     reviewers:
       - 'nitsuah'
     labels:
@@ -76,6 +82,8 @@ updates:
       day: 'monday'
       time: '09:00'
     open-pull-requests-limit: 5
+    cooldown:
+      default-days: 7
     reviewers:
       - 'nitsuah'
     labels:

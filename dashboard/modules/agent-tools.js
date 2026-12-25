@@ -44,9 +44,11 @@ export function createAgentHelpers({ WORKSPACE_ROOT, execAsync, TOOL_SERVERS, TO
   if (WORKSPACE_ROOT) warnIfPinningOptOut();
   function resolveWorkspacePath(reqPath, workspaceRoot = WORKSPACE_ROOT) {
     if (!workspaceRoot) return null;
+    // nosemgrep: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal -- workspaceRoot is the configured root or a path resolveWorkspaceRoot accepted
     const root = resolvePath(workspaceRoot);
     const rootPrefix = root.endsWith(sep) ? root : root + sep;
     const safe = reqPath ? reqPath.replace(/\\/g, '/').replace(/^\/+/, '') : '';
+    // nosemgrep: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal -- the next line refuses any result outside root, and isInsideWorkspaceReal repeats the check on the real path
     const abs = resolvePath(root, safe);
     if (abs !== root && !abs.startsWith(rootPrefix)) return null;
     return isInsideWorkspaceReal(abs, root) ? abs : null;
@@ -80,7 +82,9 @@ export function createAgentHelpers({ WORKSPACE_ROOT, execAsync, TOOL_SERVERS, TO
 
   function resolveWorkspaceRoot(repoRoot) {
     if (!WORKSPACE_ROOT) return null;
+    // nosemgrep: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal -- WORKSPACE_ROOT is operator configuration
     const root = resolvePath(WORKSPACE_ROOT);
+    // nosemgrep: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal -- the next lines refuse any result outside the root, then check its real path
     const requested = repoRoot ? resolvePath(repoRoot) : root;
     const rootPrefix = root.endsWith(sep) ? root : root + sep;
     if (requested !== root && !requested.startsWith(rootPrefix)) return null;
@@ -217,6 +221,7 @@ export function createAgentHelpers({ WORKSPACE_ROOT, execAsync, TOOL_SERVERS, TO
         if (abs === workspaceRoot || !abs.startsWith(rootPrefix)) return JSON.stringify({ error: 'Invalid path' });
         let fh;
         try {
+          // nosemgrep: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal -- abs was accepted by resolveWorkspacePath, and the parent is checked against the root below
           const parentAbs = resolvePath(abs, '..');
           if (parentAbs !== workspaceRoot) {
             if (!parentAbs.startsWith(rootPrefix)) return JSON.stringify({ error: 'Invalid path' });
@@ -266,10 +271,12 @@ export function createAgentHelpers({ WORKSPACE_ROOT, execAsync, TOOL_SERVERS, TO
       if (toolName === 'write_artifact') {
         if (!workspaceRoot) return JSON.stringify({ error: 'Workspace not mounted' });
         const filename = String(toolArgs.filename || 'artifact.md').replace(/[/\\]/g, '-');
+        // nosemgrep: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal -- separators are replaced above and the next line refuses results outside the root
         const abs = resolvePath(workspaceRoot, 'artifacts', filename);
         if (!abs.startsWith(rootPrefix)) return JSON.stringify({ error: 'Invalid filename' });
         let fh;
         try {
+          // nosemgrep: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal -- the next line refuses a parent outside the root
           const dirAbs = resolvePath(abs, '..');
           if (!dirAbs.startsWith(rootPrefix)) return JSON.stringify({ error: 'Invalid filename' });
           await mkdirInside(workspaceRoot, dirAbs);

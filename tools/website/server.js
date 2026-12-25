@@ -116,6 +116,7 @@ function buildServer() {
       if (date) {
         const name = leadsFileName(zip, category, date);
         if (!name) return { content: [{ type: 'text', text: 'Invalid zip, category or date' }] };
+        // nosemgrep: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal -- leadsFileName allows only plain tokens and the next line refuses results outside the output folder
         file = resolve(OUTPUT_DIR, name);
         if (!file.startsWith(OUTPUT_PREFIX)) return { content: [{ type: 'text', text: 'Invalid path' }] };
       } else {
@@ -194,6 +195,7 @@ function buildServer() {
       function walk(dir, prefix = '') {
         if (!dir.startsWith(OUTPUT_PREFIX)) return;
         for (const entry of readdirSync(dir)) {
+          // nosemgrep: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal -- entry is a name from readdir and the next line skips results outside the output folder
           const full = join(dir, entry);
           if (!full.startsWith(OUTPUT_PREFIX)) continue;
           const stat = statSync(full);

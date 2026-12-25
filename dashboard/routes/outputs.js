@@ -22,8 +22,10 @@ export function saveOutput(sessionId, filename, content) {
   if (!SESSION_ID.test(String(sessionId))) throw new Error('Invalid session id');
   const safeId = path.basename(String(sessionId));
   const safeName = path.basename(filename);
+  // nosemgrep: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal -- the id matches SESSION_ID and is reduced to its basename
   const dir = path.resolve(TMP_ROOT, safeId);
   mkdirSync(dir, { recursive: true });
+  // nosemgrep: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal -- basename only, and the next line refuses results outside dir
   const filePath = path.resolve(dir, safeName);
   if (!filePath.startsWith(dir + path.sep)) throw new Error('Invalid output path');
   writeFileSync(filePath, content);
@@ -37,6 +39,7 @@ router.get('/sessions/:id/outputs', async (req, res) => {
   try {
     const files = await readdir(dir).catch(() => []);
     const results = await Promise.all(files.map(async f => {
+      // nosemgrep: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal -- f is a name from readdir of the checked session directory
       const s = await stat(path.join(dir, f)).catch(() => null);
       return s ? { filename: f, size: s.size, createdAt: s.birthtime } : null;
     }));

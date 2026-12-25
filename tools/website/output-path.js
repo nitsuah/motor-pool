@@ -8,6 +8,7 @@ export function makeSafeOutputPath(outputDir) {
   // nosemgrep: path-join-resolve-traversal -- outputDir is the output directory server.js passes at startup from configuration, never request input
   const base = resolve(outputDir);
   return function safeOutputPath(slug, ...parts) {
+    // nosemgrep: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal -- the next lines refuse the base itself and anything outside it
     const p = resolve(base, slug, ...parts);
     if (p === base) throw new Error('Path outside output directory blocked');
     if (!p.startsWith(base + sep)) {

@@ -35,6 +35,7 @@ COPY src ./src
 COPY scripts ./scripts
 COPY tests ./tests
 ENV AGENT_DASHBOARD_DISABLE_LISTEN=1
+# nosemgrep: dockerfile.security.missing-user.missing-user -- existing volumes hold root-owned files; tracked in nitsuah/motor-pool#432
 CMD ["npm", "run", "test:unit"]
 
 # ---- production stage ----
@@ -53,4 +54,5 @@ ENV HOST=0.0.0.0
 EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
   CMD node -e "require('http').get('http://localhost:3000/health', (r) => { r.resume(); r.on('end', () => process.exit(r.statusCode === 200 ? 0 : 1)); }).on('error', () => process.exit(1))"
+# nosemgrep: dockerfile.security.missing-user.missing-user -- existing volumes hold root-owned files; tracked in nitsuah/motor-pool#432
 CMD ["node", "server.js"]

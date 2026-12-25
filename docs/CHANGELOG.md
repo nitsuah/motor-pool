@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Code scan: every remaining result is fixed or carries a stated reason; stored endpoint keys now require a full-length authentication tag.
+
 - SAST: triage Semgrep path-join findings; session output directories are removed only for session-shaped ids, and constant or config-only joins carry reasoned suppressions.
 - CI: bump the Playwright image pin to v1.66.1 to match the lockfile so the journeys workflow can find its browsers.
 
