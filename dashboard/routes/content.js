@@ -97,9 +97,10 @@ export function createContentRouter({ WEBSITE_OUTPUT_DIR, WORKSPACE_ROOT }) {
     if (!WORKSPACE_ROOT) return res.status(503).end();
     // nosemgrep: path-join-resolve-traversal -- WORKSPACE_ROOT is the operator-configured workspace root and 'artifacts' is a constant; no request input reaches this join
     const dir = resolvePath(join(WORKSPACE_ROOT, 'artifacts'));
-    const name = sanitizeSegment(req.params.name);
-    if (name === null) return res.status(403).end();
-    const safe = resolvePath(join(dir, name));
+    // Artifact names may be nested (e.g. nested/deep.txt): every segment must be a plain name.
+    const segments = String(req.params.name).split('/').map(sanitizeSegment);
+    if (segments.some((seg) => seg === null)) return res.status(403).end();
+    const safe = resolvePath(join(dir, ...segments));
     if (safe === dir) return res.status(404).end(); // the directory itself is not a downloadable file
     if (!safe.startsWith(dir + sep)) return res.status(403).end();
     let fh;

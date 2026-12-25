@@ -33,6 +33,7 @@ export function saveOutput(sessionId, filename, content) {
 router.get('/sessions/:id/outputs', async (req, res) => {
   if (!SESSION_ID.test(req.params.id)) return res.status(400).end();
   const dir = path.resolve(TMP_ROOT, sanitizeSegment(req.params.id)); // id already validated as one plain name
+  if (!dir.startsWith(TMP_ROOT_ABS + path.sep)) return res.status(403).end();
   try {
     const files = await readdir(dir).catch(() => []);
     const results = await Promise.all(files.map(async f => {
