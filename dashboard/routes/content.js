@@ -4,7 +4,6 @@ import { pipeline } from 'node:stream';
 import { readdir, stat } from 'fs/promises';
 import { existsSync, constants as fsConstants } from 'fs';
 import { openInside, readdirInside } from '../modules/workspace-fs.js';
-import { sanitizeSegment } from '../modules/path-segment.js';
 
 export function createContentRouter({ WEBSITE_OUTPUT_DIR, WORKSPACE_ROOT }) {
   const router = express.Router();
@@ -97,9 +96,7 @@ export function createContentRouter({ WEBSITE_OUTPUT_DIR, WORKSPACE_ROOT }) {
     if (!WORKSPACE_ROOT) return res.status(503).end();
     // nosemgrep: path-join-resolve-traversal -- WORKSPACE_ROOT is the operator-configured workspace root and 'artifacts' is a constant; no request input reaches this join
     const dir = resolvePath(join(WORKSPACE_ROOT, 'artifacts'));
-    const name = sanitizeSegment(req.params.name);
-    if (name === null) return res.status(403).end();
-    const safe = resolvePath(join(dir, name));
+    const safe = resolvePath(join(dir, req.params.name));
     if (safe === dir) return res.status(404).end(); // the directory itself is not a downloadable file
     if (!safe.startsWith(dir + sep)) return res.status(403).end();
     let fh;

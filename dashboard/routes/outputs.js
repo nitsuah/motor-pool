@@ -7,7 +7,6 @@ import { Router } from 'express';
 import { createReadStream, mkdirSync, writeFileSync } from 'fs';
 import { readdir, stat } from 'fs/promises';
 import path from 'path';
-import { sanitizeSegment } from '../modules/path-segment.js';
 
 const router = Router();
 const TMP_ROOT = path.join(process.cwd(), 'tmp');
@@ -32,7 +31,7 @@ export function saveOutput(sessionId, filename, content) {
 
 router.get('/sessions/:id/outputs', async (req, res) => {
   if (!SESSION_ID.test(req.params.id)) return res.status(400).end();
-  const dir = path.resolve(TMP_ROOT, sanitizeSegment(req.params.id)); // id already validated as one plain name
+  const dir = path.resolve(TMP_ROOT, path.basename(req.params.id)); // id already validated; basename keeps the base-directory guard explicit
   try {
     const files = await readdir(dir).catch(() => []);
     const results = await Promise.all(files.map(async f => {
@@ -45,11 +44,9 @@ router.get('/sessions/:id/outputs', async (req, res) => {
 
 router.get('/sessions/:id/outputs/:filename', (req, res) => {
   if (!SESSION_ID.test(req.params.id)) return res.status(400).end();
-  const dir = path.resolve(TMP_ROOT, sanitizeSegment(req.params.id)); // id already validated as one plain name
+  const dir = path.resolve(TMP_ROOT, path.basename(req.params.id)); // id already validated; basename keeps the base-directory guard explicit
   if (!dir.startsWith(TMP_ROOT_ABS + path.sep)) return res.status(403).end();
-  const name = sanitizeSegment(req.params.filename);
-  if (name === null) return res.status(403).end();
-  const safe = path.resolve(dir, name);
+  const safe = path.resolve(dir, req.params.filename);
   if (safe === dir) return res.status(404).end(); // the session directory itself is not a file
   if (!safe.startsWith(dir + path.sep)) return res.status(403).end();
   res.download(safe, (err) => {
