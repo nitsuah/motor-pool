@@ -104,7 +104,7 @@ export function createContentRouter({ WEBSITE_OUTPUT_DIR, WORKSPACE_ROOT }) {
       if (seg === null) return res.status(403).end();
       segments.push(seg);
     }
-    const safe = resolvePath(join(dir, ...segments));
+    const safe = resolvePath(join(dir, segments.join(sep)));
     if (safe === dir) return res.status(404).end(); // the directory itself is not a downloadable file
     if (!safe.startsWith(dir + sep)) return res.status(403).end();
     let fh;
