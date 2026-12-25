@@ -61,6 +61,7 @@ async function runPs1(script, args = {}) {
     argv.push(`-${k}:${String(v)}`); // colon form binds the value literally, even when it starts with '-'
   }
 
+  // nosemgrep: path-join-resolve-traversal -- script is one of four literal names passed by runPs1 calls in this file (discover, deploy, invoice, setup) and matched against /^[\w-]+$/ above
   const scriptPath = join(SCRIPTS_DIR, `${script}.ps1`);
   const { stdout, stderr } = await execFileAsync(
     'pwsh', ['-File', scriptPath, ...argv],
@@ -261,6 +262,7 @@ function buildServer() {
     },
     async ({ template }) => {
       const ext  = template === 'cold-email' ? 'txt' : 'md';
+      // nosemgrep: path-join-resolve-traversal -- template is limited to four fixed names by the z.enum schema above, so the joined name cannot carry a separator or '..'
       const path = join(TEMPLATES_DIR, `${template}.${ext}`);
       if (!existsSync(path)) {
         return { content: [{ type: 'text', text: `Template not found: ${path}` }] };

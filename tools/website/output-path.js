@@ -5,6 +5,7 @@ export const SLUG_PATTERN = /^[a-z0-9][a-z0-9-]{0,99}$/;
 
 // Build a resolver that keeps every path strictly inside outputDir.
 export function makeSafeOutputPath(outputDir) {
+  // nosemgrep: path-join-resolve-traversal -- outputDir is the output directory server.js passes at startup from configuration, never request input
   const base = resolve(outputDir);
   return function safeOutputPath(slug, ...parts) {
     const p = resolve(base, slug, ...parts);

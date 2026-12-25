@@ -42,6 +42,7 @@ const exists = (p) => access(p).then(() => true, () => false);
 
 // Written last: its presence means the seed completed. Kept out of the sandbox's own git status.
 async function markSeeded(root, info) {
+  // nosemgrep: path-join-resolve-traversal -- root is the operator-configured WORKSPACE_ROOT (start.js), never request input; the other segments are constants
   const exclude = join(root, '.git', 'info', 'exclude');
   await mkdir(dirname(exclude), { recursive: true });
   const current = await readFile(exclude, 'utf8').catch(() => '');
@@ -49,10 +50,12 @@ async function markSeeded(root, info) {
     const sep = current && !current.endsWith('\n') ? '\n' : '';
     await writeFile(exclude, `${current}${sep}${SANDBOX_MARKER}\n`);
   }
+  // nosemgrep: path-join-resolve-traversal -- root is the operator-configured WORKSPACE_ROOT (start.js), never request input; SANDBOX_MARKER is a constant
   await writeFile(join(root, SANDBOX_MARKER), JSON.stringify({ ...info, at: new Date().toISOString() }, null, 2));
 }
 
 export async function isSandboxSeeded(root) {
+  // nosemgrep: path-join-resolve-traversal -- root is the operator-configured WORKSPACE_ROOT (start.js), never request input; SANDBOX_MARKER is a constant
   return !!root && exists(join(root, SANDBOX_MARKER));
 }
 
@@ -66,6 +69,7 @@ export async function ensureWorkspaceSandbox({
   // safe.directory: the source is a bind mount owned by the host user, not the container user.
   const git = (args, cwd) => run('git', ['-c', 'safe.directory=*', ...args], { cwd, timeout: 120000, maxBuffer: 64 * 1024 * 1024 });
   const identity = ['-c', 'user.name=motor-pool', '-c', 'user.email=agent@motor-pool.local'];
+  // nosemgrep: path-join-resolve-traversal -- root is the operator-configured WORKSPACE_ROOT (start.js), never request input; STAGE_DIR is a constant
   const stage = join(root, STAGE_DIR);
   await rm(stage, { recursive: true, force: true }); // leftovers from an interrupted seed
 
@@ -94,9 +98,11 @@ export async function ensureWorkspaceSandbox({
       const deleted = new Set(String((await git(['ls-files', '-z', '--deleted'], source)).stdout).split('\0').filter(Boolean));
       for (const rel of String(listed.stdout).split('\0').filter(Boolean)) {
         if (skipPath(rel) || deleted.has(rel)) continue;
+        // nosemgrep: path-join-resolve-traversal -- rel is a path from `git ls-files` of the operator-configured source repo (WORKSPACE_SANDBOX_SOURCE), never request input; git does not track '..' or absolute components
         await mkdir(dirname(join(stage, rel)), { recursive: true });
         await cp(join(source, rel), join(stage, rel), { recursive: true, force: true });
       }
+      // nosemgrep: path-join-resolve-traversal -- rel is a path from `git ls-files --deleted` of the operator-configured source repo, never request input; git does not track '..' or absolute components
       for (const rel of deleted) await rm(join(stage, rel), { force: true });
       await git(['add', '-A'], stage);
       const dirty = String((await git(['status', '--porcelain'], stage)).stdout).trim();
@@ -115,6 +121,7 @@ export async function ensureWorkspaceSandbox({
     // Move into place; .git last so an interrupted move never looks like a checkout.
     const entries = (await readdir(stage)).sort((a, b) => (a === '.git') - (b === '.git'));
     for (const entry of entries) {
+      // nosemgrep: path-join-resolve-traversal -- entry is a name from readdir of the staging directory this call just created; root is the operator-configured WORKSPACE_ROOT
       await rename(join(stage, entry), join(root, entry));
       moved.push(entry);
     }

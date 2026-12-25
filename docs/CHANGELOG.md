@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- SAST: triage Semgrep path-join findings; session output directories are removed only for session-shaped ids, and constant or config-only joins carry reasoned suppressions.
 - CI: bump the Playwright image pin to v1.66.1 to match the lockfile so the journeys workflow can find its browsers.
 
 - Tests: record the `/api/imps` routes in the server characterization fixture so the route-inventory check passes on master again.

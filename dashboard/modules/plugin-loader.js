@@ -291,6 +291,7 @@ export function loadPluginsFromDir(dir = resolvePluginsDir(), { env = process.en
 
   const seen = new Map();
   for (const file of files) {
+    // nosemgrep: path-join-resolve-traversal -- file is a name from readdirSync(dir) filtered to *.plugin.json; dir is the plugins directory from configuration (AGENT_BOARD_PLUGINS_DIR or the bundled config), never request input
     const fullPath = join(dir, file);
     let parsed;
     try {

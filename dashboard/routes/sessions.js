@@ -8,6 +8,9 @@ import { flushSessionSnapshot } from '../modules/session-snapshot.js';
 import { registerSessionLifecycleRoutes } from './session-lifecycle.js';
 import { registerSessionReportRoutes } from './session-reports.js';
 
+// Server-generated ids look like sess_<ms>_<hex>. Output directories are only removed for ids of that shape.
+const SESSION_DIR_ID = /^[\w-]+$/;
+
 export function createSessionsRouter(deps) {
   const {
     sessions,
@@ -298,7 +301,9 @@ export function createSessionsRouter(deps) {
       upsertSessionContext(session, logStructured);
       markSessionEnded(id, session.endedAt, logStructured);
       sessions.delete(id);
-      try { rmSync(path.join(process.cwd(), 'tmp', id), { recursive: true, force: true }); } catch { /* non-fatal */ }
+      try {
+        if (SESSION_DIR_ID.test(id)) rmSync(path.join(process.cwd(), 'tmp', id), { recursive: true, force: true });
+      } catch { /* non-fatal */ }
       deleted++;
     }
     res.json({ success: true, deleted });
@@ -319,7 +324,7 @@ export function createSessionsRouter(deps) {
       sessions.delete(req.params.id);
       // Clean up any session output files
       try {
-        rmSync(path.join(process.cwd(), 'tmp', req.params.id), { recursive: true, force: true });
+        if (SESSION_DIR_ID.test(req.params.id)) rmSync(path.join(process.cwd(), 'tmp', req.params.id), { recursive: true, force: true });
       } catch { /* non-fatal */ }
     }
     res.json({ success: true, deleted: exists });

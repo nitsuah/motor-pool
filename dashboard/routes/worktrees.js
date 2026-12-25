@@ -101,6 +101,7 @@ export function createWorktreesRouter({
     (Array.isArray(ALLOWED_COMMANDS) ? ALLOWED_COMMANDS : String(ALLOWED_COMMANDS || '').split(','))
       .map(s => String(s).trim()).filter(Boolean)
   );
+  // nosemgrep: path-join-resolve-traversal -- WORKSPACE_ROOT is the operator-configured workspace root and '.worktrees' is a constant; no request input reaches this join
   const worktreeRoot = WORKTREE_ROOT || (WORKSPACE_ROOT ? join(WORKSPACE_ROOT, '.worktrees') : null);
 
   const naming = {

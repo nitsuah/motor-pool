@@ -19,6 +19,7 @@ export function createContentRouter({ WEBSITE_OUTPUT_DIR, WORKSPACE_ROOT }) {
       const clients = [];
       for (const entry of entries) {
         try {
+          // nosemgrep: path-join-resolve-traversal -- entry is a name from readdir(WEBSITE_OUTPUT_DIR); the base is the operator-configured output directory, never request input
           const s = await stat(join(WEBSITE_OUTPUT_DIR, entry));
           if (s.isDirectory()) clients.push(entry);
         } catch { /* skip */ }
@@ -67,6 +68,7 @@ export function createContentRouter({ WEBSITE_OUTPUT_DIR, WORKSPACE_ROOT }) {
   // ── Artifact API ────────────────────────────────────────────────────────
   router.get('/artifacts', async (req, res) => {
     if (!WORKSPACE_ROOT) return res.json([]);
+    // nosemgrep: path-join-resolve-traversal -- WORKSPACE_ROOT is the operator-configured workspace root and 'artifacts' is a constant; no request input reaches this join
     const root = resolvePath(join(WORKSPACE_ROOT, 'artifacts'));
     const results = [];
     // Each directory is listed through readdirInside; symlinks are never listed or followed.
@@ -92,6 +94,7 @@ export function createContentRouter({ WEBSITE_OUTPUT_DIR, WORKSPACE_ROOT }) {
 
   router.get('/artifacts/:name/download', async (req, res) => {
     if (!WORKSPACE_ROOT) return res.status(503).end();
+    // nosemgrep: path-join-resolve-traversal -- WORKSPACE_ROOT is the operator-configured workspace root and 'artifacts' is a constant; no request input reaches this join
     const dir = resolvePath(join(WORKSPACE_ROOT, 'artifacts'));
     const safe = resolvePath(join(dir, req.params.name));
     if (safe === dir) return res.status(404).end(); // the directory itself is not a downloadable file
