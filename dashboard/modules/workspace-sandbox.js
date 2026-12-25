@@ -100,6 +100,7 @@ export async function ensureWorkspaceSandbox({
         if (skipPath(rel) || deleted.has(rel)) continue;
         // nosemgrep: path-join-resolve-traversal -- rel is a path from `git ls-files` of the operator-configured source repo (WORKSPACE_SANDBOX_SOURCE), never request input; git does not track '..' or absolute components
         await mkdir(dirname(join(stage, rel)), { recursive: true });
+        // nosemgrep: path-join-resolve-traversal -- rel is a path from `git ls-files` of the operator-configured source repo (WORKSPACE_SANDBOX_SOURCE), never request input; git does not track '..' or absolute components
         await cp(join(source, rel), join(stage, rel), { recursive: true, force: true });
       }
       // nosemgrep: path-join-resolve-traversal -- rel is a path from `git ls-files --deleted` of the operator-configured source repo, never request input; git does not track '..' or absolute components
@@ -128,6 +129,7 @@ export async function ensureWorkspaceSandbox({
     await rm(stage, { recursive: true, force: true });
     await markSeeded(root, { branch, method, source });
   } catch (err) {
+    // nosemgrep: path-join-resolve-traversal -- entry is a name this call already read from readdir of its own staging directory and moved into root; root is the operator-configured WORKSPACE_ROOT
     for (const entry of moved) await rm(join(root, entry), { recursive: true, force: true });
     await rm(stage, { recursive: true, force: true });
     throw err;
