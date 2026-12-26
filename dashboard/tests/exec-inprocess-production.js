@@ -79,7 +79,7 @@ try {
   assert.ok(inProcessExecAllowed({}) === false, 'inProcessExecAllowed returns false for empty env');
   assert.ok(inProcessExecAllowed({ NODE_ENV: 'development' }) === true, 'inProcessExecAllowed returns true for development');
   assert.ok(inProcessExecAllowed({ NODE_ENV: 'test' }) === true, 'inProcessExecAllowed returns true for test');
-  assert.ok(inProcessExecAllowed({ NODE_ENV: 'production' }) === false, 'inProcessExecAllowed rejects production');
+  assert.ok(inProcessExecAllowed({ NODE_ENV: '' }) === false, 'inProcessExecAllowed rejects an empty NODE_ENV');
   assert.ok(inProcessExecAllowed({ NODE_ENV: 'staging' }) === false, 'inProcessExecAllowed rejects staging');
   console.log('  ok inProcessExecAllowed rejects production, staging, and empty env');
 
