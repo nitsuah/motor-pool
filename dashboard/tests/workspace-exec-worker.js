@@ -29,7 +29,7 @@ writeFileSync(tokenFile, `${TOKEN}\n`);
 
 const KEYS = ['EXEC_TIMEOUT_MS', 'EXEC_MAX_OUTPUT_BYTES', 'WORKSPACE_EXEC', 'WORKSPACE_EXEC_URL', 'EXEC_WORKER_TOKEN', 'EXEC_WORKER_TOKEN_FILE', 'WORKSPACE_EXEC_TOKEN', 'PUBLIC_DEMO_MODE', 'NODE_ENV'];
 const saved = Object.fromEntries(KEYS.map(k => [k, process.env[k]]));
-const reset = () => { for (const k of KEYS) delete process.env[k]; rmSync(marker, { force: true }); };
+const reset = () => { for (const k of KEYS) delete process.env[k]; process.env.NODE_ENV = 'test'; rmSync(marker, { force: true }); };
 
 // Fake worker: records what it was sent and answers like the real one.
 const received = [];
