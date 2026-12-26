@@ -1,0 +1,21 @@
+# The only way into a model node (docker-compose.model-node.yml): the token, and two endpoints.
+{
+	admin off
+	auto_https off
+}
+
+:8080 {
+	@allowed {
+		header Authorization "Bearer {$MODEL_NODE_TOKEN}"
+		path /v1/chat/completions /v1/models
+	}
+	handle @allowed {
+		reverse_proxy ollama:11434 {
+			flush_interval -1
+			header_up -Authorization
+		}
+	}
+	handle {
+		respond "unauthorized" 401
+	}
+}

@@ -43,6 +43,7 @@ and `ROADMAP.md` 2027 Q1 for the condensed record._
 - [ ] Add a GPU-oriented model portfolio after a supported accelerator path is verified.
   - Priority: P2
   - Context: coordinate with cross-vendor, runtime-aware hardware profiles in [#117](https://github.com/nitsuah/motor-pool/issues/117), and choose tiers that do not displace the existing CPU workflows.
+  - Partial 2026-12-26: models-only mode for a spare GPU machine (`scripts/model-node.ps1`, `model_nodes` in `config/device-profiles.json`). Remaining: measure each preset on its card, then update the dashboard's own profiles.
   - Acceptance Criteria: selected GPU models are documented, pulled successfully, surfaced in the dashboard, and kept within device memory limits.
 
 - [ ] **[2027-Q2] Blackboard agent demo mode** — add a demo-mode preset that walks through a full Blackboard workflow (course discovery → assignment submission → grade check) using bb-mcp without a live Blackboard connection.
