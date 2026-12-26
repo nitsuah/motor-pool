@@ -3,6 +3,7 @@ import { toast } from './Toast.jsx';
 import ServiceRow from './ServiceRow.jsx';
 import ByokEndpointForm from './ByokEndpointForm.jsx';
 import ServiceDiscovery from './ServiceDiscovery.jsx';
+import ToolsRegistryPanel from './ToolsRegistryPanel.jsx';
 import { BACKEND_TYPES } from '../constants/app-config.js';
 
 const SVC_ORDER = ['ollama', 'tool_content_gen', 'tool_website', 'docker-runner', 'nemoclaw', 'llm_openllm', 'bb_mcp'];
@@ -16,7 +17,7 @@ function SystemPanel({
   showMetricsPanel, onToggleMetrics,
   onEndpointAdded,
 }) {
-  const [diagResults, setDiagResults] = useState(null);
+  const [diagResults, setDiagResults] = useState([]);
   const [diagBusy, setDiagBusy] = useState(false);
   const [byokEndpoints, setByokEndpoints] = useState([]);
 
@@ -256,6 +257,9 @@ function SystemPanel({
           <ByokEndpointForm onAdded={handleEndpointAdded} />
           <ServiceDiscovery fetchByokEndpoints={fetchByokEndpoints} onEndpointAdded={handleEndpointAdded} />
         </div>
+      </div>
+      <div className="docker-status">
+        <ToolsRegistryPanel mcpRegistry={mcpRegistry} />
       </div>
     </aside>
   );
