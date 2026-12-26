@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Model node: `scripts/model-node.ps1` turns a machine with an NVIDIA GPU into a model server for another machine's 9router. It picks a model by video memory and puts a token gate in front of Ollama that passes only chat and the model list. `detect-profile.ps1 -Write` now replaces an existing `DEVICE_PROFILE` line wherever it is in the file.
 - Code scan: every remaining result is fixed or carries a stated reason; stored endpoint keys now require a full-length authentication tag.
 
 - SAST: triage Semgrep path-join findings; session output directories are removed only for session-shaped ids, and constant or config-only joins carry reasoned suppressions.

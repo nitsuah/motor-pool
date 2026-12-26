@@ -26,6 +26,8 @@ jobs:
         run: pip install pre-commit
       - name: Test hardware profile detector
         run: pwsh -NoProfile -File test/detect-profile.Tests.ps1
+      - name: Test model node presets
+        run: pwsh -NoProfile -File test/model-node.Tests.ps1
       - name: Test invoice generator
         run: pwsh -NoProfile -File test/invoice.Tests.ps1
       - name: Run pre-commit

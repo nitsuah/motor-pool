@@ -1,0 +1,65 @@
+# Models-only mode: this machine runs one local model and nothing else of motor-pool, for another machine's 9router to use.
+#
+#   .\scripts\model-node.ps1          # picks the model for this GPU, writes .env.model-node, starts this file
+#
+# `ollama` has no login, so it publishes no port. `gate` is the only way in: it needs the token and passes two
+# endpoints, chat and the model list. Pulling, deleting and creating models are not reachable from the network.
+# NVIDIA only (see docker-compose.gpu.yml).
+name: motor-pool-model-node
+
+services:
+  ollama:
+    image: ollama/ollama:latest
+    restart: unless-stopped
+    environment:
+      - OLLAMA_HOST=0.0.0.0:11434
+      # One model, one request at a time: a second slot would need its own context memory.
+      - OLLAMA_NUM_PARALLEL=1
+      - OLLAMA_MAX_LOADED_MODELS=1
+      - OLLAMA_KEEP_ALIVE=${MODEL_NODE_KEEP_ALIVE:-24h}
+      # Ollama's own default is 4K on cards under 24 GB, which silently cuts a long prompt.
+      - OLLAMA_CONTEXT_LENGTH=${MODEL_NODE_CONTEXT:-32768}
+      # A full-size context cache pushes the model out of video memory; q8_0 halves it. It needs flash attention.
+      - OLLAMA_FLASH_ATTENTION=1
+      - OLLAMA_KV_CACHE_TYPE=q8_0
+      - NVIDIA_VISIBLE_DEVICES=all
+      - NVIDIA_DRIVER_CAPABILITIES=compute,utility
+    volumes:
+      - models:/root/.ollama
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+
+  gate:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      ollama:
+        condition: service_healthy
+    environment:
+      - MODEL_NODE_TOKEN=${MODEL_NODE_TOKEN:?run scripts/model-node.ps1, which writes it to .env.model-node}
+    ports:
+      # Loopback unless model-node.ps1 opens it for a router on another machine.
+      - "${MODEL_NODE_BIND:-127.0.0.1}:${MODEL_NODE_PORT:-11435}:8080"
+    volumes:
+      - ./model-node.Caddyfile:/etc/caddy/Caddyfile:ro
+    read_only: true
+    tmpfs:
+      - /data
+      - /config
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  models:
