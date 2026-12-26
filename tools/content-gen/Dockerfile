@@ -26,5 +26,6 @@ EXPOSE 3200
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
     CMD node -e "require('http').get('http://localhost:3200/health',(r)=>{process.exit(r.statusCode===200?0:1)}).on('error',()=>process.exit(1))"
 
-# nosemgrep: dockerfile.security.missing-user.missing-user -- existing volumes hold root-owned files; tracked in nitsuah/motor-pool#432
+# Run unprivileged. If you mount the Docker socket, add its group with group_add.
+USER node
 CMD ["node", "server.js"]
