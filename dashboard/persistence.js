@@ -439,21 +439,22 @@ async function reapStaleJobs(leaseSeconds = 300) {
   const now = new Date();
   const result = await pool.query(
     `UPDATE jobs
-       SET status = 'pending',
+       SET status = CASE WHEN attempts >= max_attempts THEN 'failed' ELSE 'pending' END,
+           error = CASE WHEN attempts >= max_attempts THEN 'lease expired on the last attempt' ELSE error END,
            lease_expires_at = NULL,
            claimed_by = NULL,
            updated_at = $1
      WHERE status = 'claimed'
        AND lease_expires_at IS NOT NULL
        AND lease_expires_at < $1
-     RETURNING id`,
+     RETURNING id, status`,
     [now]
   );
   const count = result.rowCount;
   for (const row of result.rows) {
     await pool.query(
-      `INSERT INTO job_events (job_id, event_type, actor, metadata) VALUES ($1, 'requeued', 'reaper', $2)`,
-      [row.id, JSON.stringify({ reason: 'lease_expired', leaseSeconds })]
+      `INSERT INTO job_events (job_id, event_type, actor, metadata) VALUES ($1, $2, 'reaper', $3)`,
+      [row.id, row.status === 'failed' ? 'failed' : 'requeued', JSON.stringify({ reason: 'lease_expired', leaseSeconds })]
     );
   }
   return count;
