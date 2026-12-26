@@ -68,7 +68,7 @@ function decrypt(ciphertext, key = ENC_KEY) {
   const parts = ciphertext.split(':');
   if (parts.length !== 4 || parts[0] !== 'v1') throw new Error('Unrecognised ciphertext format');
   const [, ivHex, tagHex, dataHex] = parts;
-  const decipher = createDecipheriv(ALGO, key, Buffer.from(ivHex, 'hex'));
+  const decipher = createDecipheriv(ALGO, key, Buffer.from(ivHex, 'hex'), { authTagLength: 16 });
   decipher.setAuthTag(Buffer.from(tagHex, 'hex'));
   return decipher.update(Buffer.from(dataHex, 'hex'), undefined, 'utf8') + decipher.final('utf8');
 }
@@ -89,7 +89,7 @@ export function loadEndpoints() {
             migrated = true;
             return { ...ep, apiKey, _encryptedApiKey: undefined };
           } catch (legacyErr) {
-            console.error(`[endpoint-store] Failed to decrypt apiKey for "${ep.key}":`, e.message, `(legacy key: ${legacyErr.message})`);
+            console.error('[endpoint-store] Failed to decrypt apiKey for "%s": %s (legacy key: %s)', ep.key, e.message, legacyErr.message);
             return { ...ep, apiKey: '', _encryptedApiKey: undefined };
           }
         }

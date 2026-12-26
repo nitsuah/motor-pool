@@ -25,6 +25,7 @@ function assertUrlSafeDbPassword(env = process.env) {
 function buildSslOption(env = process.env) {
   if (!isTruthyEnv(env.DATABASE_SSL)) return false;
   const insecure = isTruthyEnv(env.DATABASE_SSL_INSECURE) && env.NODE_ENV !== 'production';
+  // nosemgrep: problem-based-packs.insecure-transport.js-node.bypass-tls-verification.bypass-tls-verification -- only when DATABASE_SSL_INSECURE is set for local development; ignored under NODE_ENV=production
   if (insecure) return { rejectUnauthorized: false };
   const ssl = { rejectUnauthorized: true };
   const ca = String(env.DATABASE_SSL_CA || '').trim();

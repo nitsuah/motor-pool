@@ -101,6 +101,7 @@ export function createWorktreesRouter({
     (Array.isArray(ALLOWED_COMMANDS) ? ALLOWED_COMMANDS : String(ALLOWED_COMMANDS || '').split(','))
       .map(s => String(s).trim()).filter(Boolean)
   );
+  // nosemgrep: path-join-resolve-traversal -- WORKSPACE_ROOT is the operator-configured workspace root and '.worktrees' is a constant; no request input reaches this join
   const worktreeRoot = WORKTREE_ROOT || (WORKSPACE_ROOT ? join(WORKSPACE_ROOT, '.worktrees') : null);
 
   const naming = {
@@ -218,6 +219,7 @@ export function createWorktreesRouter({
       // Match on the checkout path, not the conventional branch name: a worktree
       // created with a custom `branch` would otherwise be reported as
       // agent/<slug> with hasGitWorktree:false.
+      // nosemgrep: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal -- only compared with paths git reports, never opened
       const entry = gitWorktrees.find(g => samePath(g.path, join(worktreeRoot, slug)))
         || (w.path ? gitWorktrees.find(g => samePath(g.path, w.path)) : null);
       return {
@@ -279,6 +281,7 @@ export function createWorktreesRouter({
     const branch = requestedBranch || branchNameFor(slug);
     const windowName = windowNameFor(slug);
     const target = tmuxTargetFor(slug, TMUX_SESSION);
+    // nosemgrep: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal, javascript.express.security.audit.express-path-join-resolve-traversal.express-path-join-resolve-traversal -- slugifyWorktreeName leaves only a-z, 0-9 and single dashes
     const worktreePath = join(worktreeRoot, slug);
 
     const session = await ensureSession();
@@ -399,6 +402,7 @@ export function createWorktreesRouter({
     if (!slug) return res.status(400).json({ success: false, error: 'Invalid worktree slug' });
 
     const target = tmuxTargetFor(slug, TMUX_SESSION);
+    // nosemgrep: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal, javascript.express.security.audit.express-path-join-resolve-traversal.express-path-join-resolve-traversal -- slugifyWorktreeName leaves only a-z, 0-9 and single dashes
     const worktreePath = join(worktreeRoot, slug);
     const removeWorktree = req.query.keepWorktree !== 'true';
 

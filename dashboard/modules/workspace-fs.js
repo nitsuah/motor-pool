@@ -123,6 +123,7 @@ function insideReal(rootReal, p, allowRoot) {
 
 function lexicalRoot(root, abs) {
   if (!root || typeof abs !== 'string') refuse();
+  // nosemgrep: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal -- root is the configured workspace; the next lines refuse an abs outside it
   const r = resolve(root);
   const prefix = r.endsWith(sep) ? r : r + sep;
   if (abs !== r && !abs.startsWith(prefix)) refuse();
@@ -152,6 +153,7 @@ function hasNoSymlinkComponents(rootLex, abs) {
   const parts = relative(rootLex, abs).split(sep).filter(Boolean);
   let cur = rootLex;
   for (const part of parts) {
+    // nosemgrep: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal -- parts come from a path already checked to be below rootLex; this loop only looks for symlinks
     cur = join(cur, part);
     try {
       if (lstatSync(cur).isSymbolicLink()) return false;
@@ -221,6 +223,7 @@ async function withParent(root, abs, fn, op = 'op') {
       assertRealInside(rootReal, parent, true);
     }
     await seam('before-op', abs, op);
+    // nosemgrep: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal -- basename of a checked path, joined to a verified directory descriptor
     const result = await fn(join(base, basename(abs)));
     if (!dirFh) assertRealInside(rootReal, parent, true);
     else {
@@ -303,6 +306,7 @@ export async function mkdirInside(root, abs) {
       const kernelPath = procPathOfFd(dirFh.fd);
       if (kernelPath === null || !insideReal(rootReal, kernelPath, true)) refuse();
       await seam('before-op', abs, 'mkdir');
+      // nosemgrep: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal -- name is one component of a checked path, joined to a verified directory descriptor
       const childPath = join(`/proc/self/fd/${dirFh.fd}`, name);
       try {
         await mkdir(childPath);
@@ -360,6 +364,7 @@ async function checkTreeAt(dirPath, rootReal, depth = 0) {
     if (kernelPath === null || !insideReal(rootReal, kernelPath, false)) refuse();
     const base = `/proc/self/fd/${fh.fd}`;
     for (const name of await readdir(base)) {
+      // nosemgrep: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal -- name comes from readdir of (or a path below) a directory descriptor whose kernel path was just verified to be inside the root
       const child = join(base, name);
       if ((await lstat(child)).isDirectory()) await checkTreeAt(child, rootReal, depth + 1);
     }
@@ -377,9 +382,11 @@ async function removeTreeAt(dirPath, rootReal, depth = 0) {
     const base = `/proc/self/fd/${fh.fd}`;
     await seam('walk', kernelPath, 'delete');
     for (const name of await readdir(base)) {
+      // nosemgrep: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal -- name comes from readdir of (or a path below) a directory descriptor whose kernel path was just verified to be inside the root
       const child = join(base, name);
       const l = await lstat(child);
       if (l.isDirectory()) {
+        // nosemgrep: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal -- only passed to a test hook, never opened
         await seam('walk-entry', join(kernelPath, name), 'delete');
         await removeTreeAt(child, rootReal, depth + 1);
       } else {
@@ -446,6 +453,7 @@ export async function readdirInside(root, abs) {
       if (!info.isDirectory) {
         try {
           // lstat: a symlink entry reports itself, never its target.
+          // nosemgrep: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal -- name comes from readdir of (or a path below) a directory descriptor whose kernel path was just verified to be inside the root
           const st = await lstat(join(base, e.name));
           info.size = st.size;
           info.mtime = st.mtime;

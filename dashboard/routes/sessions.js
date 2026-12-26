@@ -7,6 +7,8 @@ import { handleSessionStream } from './session-stream.js';
 import { flushSessionSnapshot } from '../modules/session-snapshot.js';
 import { registerSessionLifecycleRoutes } from './session-lifecycle.js';
 import { registerSessionReportRoutes } from './session-reports.js';
+import { sanitizeSegment } from '../modules/path-segment.js';
+import { isGeneratedSessionId } from '../modules/session-ids.js';
 
 export function createSessionsRouter(deps) {
   const {
@@ -298,7 +300,10 @@ export function createSessionsRouter(deps) {
       upsertSessionContext(session, logStructured);
       markSessionEnded(id, session.endedAt, logStructured);
       sessions.delete(id);
-      try { rmSync(path.join(process.cwd(), 'tmp', id), { recursive: true, force: true }); } catch { /* non-fatal */ }
+      try {
+        const dirName = sanitizeSegment(id);
+        if (dirName !== null && isGeneratedSessionId(dirName)) rmSync(path.join(process.cwd(), 'tmp', dirName), { recursive: true, force: true });
+      } catch { /* non-fatal */ }
       deleted++;
     }
     res.json({ success: true, deleted });
@@ -319,7 +324,8 @@ export function createSessionsRouter(deps) {
       sessions.delete(req.params.id);
       // Clean up any session output files
       try {
-        rmSync(path.join(process.cwd(), 'tmp', req.params.id), { recursive: true, force: true });
+        const dirName = sanitizeSegment(req.params.id);
+        if (dirName !== null && isGeneratedSessionId(dirName)) rmSync(path.join(process.cwd(), 'tmp', dirName), { recursive: true, force: true });
       } catch { /* non-fatal */ }
     }
     res.json({ success: true, deleted: exists });

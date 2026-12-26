@@ -4,6 +4,7 @@ import { pipeline } from 'node:stream';
 import { readdir, stat } from 'fs/promises';
 import { existsSync, constants as fsConstants } from 'fs';
 import { openInside, readdirInside } from '../modules/workspace-fs.js';
+import { sanitizeSegment } from '../modules/path-segment.js';
 
 export function createContentRouter({ WEBSITE_OUTPUT_DIR, WORKSPACE_ROOT }) {
   const router = express.Router();
@@ -19,6 +20,7 @@ export function createContentRouter({ WEBSITE_OUTPUT_DIR, WORKSPACE_ROOT }) {
       const clients = [];
       for (const entry of entries) {
         try {
+          // nosemgrep: path-join-resolve-traversal -- entry is a name from readdir(WEBSITE_OUTPUT_DIR); the base is the operator-configured output directory, never request input
           const s = await stat(join(WEBSITE_OUTPUT_DIR, entry));
           if (s.isDirectory()) clients.push(entry);
         } catch { /* skip */ }
@@ -32,6 +34,7 @@ export function createContentRouter({ WEBSITE_OUTPUT_DIR, WORKSPACE_ROOT }) {
   router.get('/content/clients/:slug/files', async (req, res) => {
     const { slug } = req.params;
     if (!/^[\w-]+$/.test(slug)) return res.status(400).json({ success: false, error: 'Invalid slug' });
+    // nosemgrep: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal, javascript.express.security.audit.express-path-join-resolve-traversal.express-path-join-resolve-traversal -- slug matches /^[\w-]+$/, so it is one plain name
     const clientDirAbs = resolvePath(WEBSITE_OUTPUT_DIR, slug);
     try {
       const files = [];
@@ -44,6 +47,7 @@ export function createContentRouter({ WEBSITE_OUTPUT_DIR, WORKSPACE_ROOT }) {
         let entries;
         try { entries = await readdir(d); } catch { return; }
         for (const entry of entries) {
+          // nosemgrep: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal, javascript.express.security.audit.express-path-join-resolve-traversal.express-path-join-resolve-traversal -- entry is a name from readdir and the next check skips results outside the client folder
           const full = resolvePath(dir, entry);
           const rel  = prefix ? `${prefix}/${entry}` : entry;
           try {
@@ -67,6 +71,7 @@ export function createContentRouter({ WEBSITE_OUTPUT_DIR, WORKSPACE_ROOT }) {
   // ── Artifact API ────────────────────────────────────────────────────────
   router.get('/artifacts', async (req, res) => {
     if (!WORKSPACE_ROOT) return res.json([]);
+    // nosemgrep: path-join-resolve-traversal -- WORKSPACE_ROOT is the operator-configured workspace root and 'artifacts' is a constant; no request input reaches this join
     const root = resolvePath(join(WORKSPACE_ROOT, 'artifacts'));
     const results = [];
     // Each directory is listed through readdirInside; symlinks are never listed or followed.
@@ -78,6 +83,7 @@ export function createContentRouter({ WEBSITE_OUTPUT_DIR, WORKSPACE_ROOT }) {
         const name = rel ? `${rel}/${e.name}` : e.name;
         if (e.isDirectory) {
           // A directory that cannot be listed is skipped; artifacts already collected are kept.
+          // nosemgrep: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal -- e.name comes from readdirInside, and walk refuses anything outside the artifacts folder
           await walk(join(dirAbs, e.name), name).catch(() => {});
         } else if (e.isFile) {
           results.push({ name, size: e.size, createdAt: e.birthtime });
@@ -92,8 +98,17 @@ export function createContentRouter({ WEBSITE_OUTPUT_DIR, WORKSPACE_ROOT }) {
 
   router.get('/artifacts/:name/download', async (req, res) => {
     if (!WORKSPACE_ROOT) return res.status(503).end();
+    // nosemgrep: path-join-resolve-traversal -- WORKSPACE_ROOT is the operator-configured workspace root and 'artifacts' is a constant; no request input reaches this join
     const dir = resolvePath(join(WORKSPACE_ROOT, 'artifacts'));
-    const safe = resolvePath(join(dir, req.params.name));
+    // Artifact names may be nested (e.g. nested/deep.txt): every segment must be a plain name.
+    const segments = [];
+    for (const part of String(req.params.name).split('/')) {
+      const seg = sanitizeSegment(part);
+      if (seg === null) return res.status(403).end();
+      segments.push(seg);
+    }
+    // nosemgrep: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal -- every segment passed sanitizeSegment, and the checks below refuse results outside the artifacts folder
+    const safe = resolvePath(join(dir, segments.join(sep)));
     if (safe === dir) return res.status(404).end(); // the directory itself is not a downloadable file
     if (!safe.startsWith(dir + sep)) return res.status(403).end();
     let fh;
@@ -130,7 +145,9 @@ export function createContentRouter({ WEBSITE_OUTPUT_DIR, WORKSPACE_ROOT }) {
     if (!/^[\w-]+$/.test(slug)) return res.status(400).json({ success: false, error: 'Invalid slug' });
     const filePath = Array.isArray(req.params.splat) ? req.params.splat.join('/') : req.params.splat;
     if (!filePath) return res.status(400).json({ success: false, error: 'Missing file path' });
+    // nosemgrep: javascript.express.security.audit.express-path-join-resolve-traversal.express-path-join-resolve-traversal, javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal -- the next line refuses results outside the client folder
     const fullPath = resolvePath(join(WEBSITE_OUTPUT_DIR, slug, filePath));
+    // nosemgrep: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal, javascript.express.security.audit.express-path-join-resolve-traversal.express-path-join-resolve-traversal -- slug matches /^[\w-]+$/, so it is one plain name
     if (!fullPath.startsWith(resolvePath(WEBSITE_OUTPUT_DIR, slug) + sep)) {
       return res.status(403).json({ success: false, error: 'Path traversal blocked' });
     }

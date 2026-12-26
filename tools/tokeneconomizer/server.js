@@ -41,6 +41,7 @@ export function readMaxConcurrent() {
 // `cmd` is injectable for tests only; the server always uses the default.
 export async function runTeCommand(teArgs, { cmd = TE_CMD, maxBytes = MAX_OUTPUT_BYTES, killGraceMs = KILL_GRACE_MS } = {}) {
   return new Promise((resolve, reject) => {
+    // nosemgrep: javascript.lang.security.detect-child-process.detect-child-process -- no shell; the argv is fixed and never built from request data, and cmd changes only in tests
     const proc = spawn(cmd, teArgs, { stdio: 'pipe', cwd: __dirname });
 
     let stdout = '';
