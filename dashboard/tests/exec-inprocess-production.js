@@ -76,10 +76,12 @@ try {
 
   // ── helper parsing ─────────────────────────────────────────────────────────
   assert.ok(inProcessExecAllowed({ NODE_ENV: 'production' }) === false, 'inProcessExecAllowed returns false for production');
-  assert.ok(inProcessExecAllowed({}) === true, 'inProcessExecAllowed returns true for empty env (development)');
+  assert.ok(inProcessExecAllowed({}) === false, 'inProcessExecAllowed returns false for empty env');
   assert.ok(inProcessExecAllowed({ NODE_ENV: 'development' }) === true, 'inProcessExecAllowed returns true for development');
   assert.ok(inProcessExecAllowed({ NODE_ENV: 'test' }) === true, 'inProcessExecAllowed returns true for test');
-  console.log('  ok inProcessExecAllowed rejects production');
+  assert.ok(inProcessExecAllowed({ NODE_ENV: 'production' }) === false, 'inProcessExecAllowed rejects production');
+  assert.ok(inProcessExecAllowed({ NODE_ENV: 'staging' }) === false, 'inProcessExecAllowed rejects staging');
+  console.log('  ok inProcessExecAllowed rejects production, staging, and empty env');
 
   // Ensure WORKSPACE_EXEC=1 but WORKSPACE_EXEC_URL unset (in-process path)
   process.env.WORKSPACE_EXEC = '1';
