@@ -34,7 +34,7 @@ function post(headers = {}) {
     req.end(payload);
   });
 }
-const reset = () => { for (const k of KEYS) delete process.env[k]; rmSync(marker, { force: true }); };
+const reset = () => { for (const k of KEYS) delete process.env[k]; process.env.NODE_ENV = 'test'; rmSync(marker, { force: true }); };
 
 try {
   console.log('Workspace exec access tests');
