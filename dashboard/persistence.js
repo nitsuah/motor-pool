@@ -439,8 +439,8 @@ async function reapStaleJobs(leaseSeconds = 300) {
   const now = new Date();
   const result = await pool.query(
     `UPDATE jobs
-       SET status = CASE WHEN attempts >= max_attempts THEN 'failed' ELSE 'pending' END,
-           error = CASE WHEN attempts >= max_attempts THEN 'lease expired on the last attempt' ELSE error END,
+       SET status = CASE WHEN attempts = max_attempts THEN 'failed' ELSE 'pending' END,
+           error = CASE WHEN attempts = max_attempts THEN 'lease expired on the last attempt' ELSE error END,
            lease_expires_at = NULL,
            claimed_by = NULL,
            updated_at = $1
