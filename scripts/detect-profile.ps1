@@ -205,7 +205,7 @@ if ($Write) {
         New-Item -ItemType File -Path $EnvFile | Out-Null
     }
     $existing = Get-Content $EnvFile -Raw -ErrorAction SilentlyContinue
-    if ($existing -match "^DEVICE_PROFILE=") {
+    if ($existing -match "(?m)^DEVICE_PROFILE=") {
         # Replace existing entry
         $updated = $existing -replace "(?m)^DEVICE_PROFILE=.*", $envLine
         Set-Content -Path $EnvFile -Value $updated -NoNewline

@@ -595,6 +595,35 @@ Only select models that fit the VRAM actually available to Ollama.
 
 This overlay is NVIDIA/CUDA-only. Ollama's container can use Vulkan on Linux when the required GPU devices are passed through, but Docker Desktop on Windows documents GPU-PV for NVIDIA GPUs. On Windows with AMD, this Compose route can fall back to CPU; verify with `ollama ps` and server logs. Cross-vendor, runtime-aware detection is tracked in [issue #117](https://github.com/nitsuah/motor-pool/issues/117). See [Ollama Docker GPU guidance](https://github.com/ollama/ollama/blob/main/docs/docker.mdx) and [Docker Desktop GPU support](https://docs.docker.com/desktop/features/gpu/).
 
+### Model node: lend a GPU to another machine
+
+A model node runs one local model and nothing else of motor-pool. Another machine's 9router uses it like any OpenAI-compatible provider.
+
+1. See what this machine would run. This changes nothing:
+
+   ```powershell
+   .\scripts\model-node.ps1 -Check
+   ```
+
+2. Start it from an Administrator PowerShell, with the IP address of the machine that runs 9router:
+
+   ```powershell
+   .\scripts\model-node.ps1 -RouterIp 192.168.1.10
+   ```
+
+3. In the 9router dashboard, add an OpenAI-compatible provider with the base URL and model the script prints. The API key is `MODEL_NODE_TOKEN` in `.env.model-node`.
+
+| Video memory | Model | Context | Download |
+| --- | --- | --- | --- |
+| 32 GB | Flint 1.1, 4-bit | 128K | 24.2 GB |
+| 24 GB | Flint 1.1, 3-bit XL | 64K | 18.5 GB |
+| 16 GB | Flint 1.1, 3-bit | 64K | 14.6 GB |
+| 8 GB | MiMo-V2.6 9B | 32K | 6.6 GB |
+
+The presets come from published benchmarks and have not been measured on our own cards yet. The script ends with `ollama ps`: if it does not say `100% GPU`, use a smaller `-Context`.
+
+Ollama itself has no login, so it publishes no port. A small gate checks the token and passes only chat and the model list. Traffic is plain HTTP, so use it on a home or office network you trust, never on the internet. Stop it with `.\scripts\model-node.ps1 -Stop`.
+
 ## Production Deployment
 
 For production use:

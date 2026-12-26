@@ -42,6 +42,7 @@ build/
 # Environment
 .env
 .env.local
+.env.model-node
 .env.*.local
 
 # Temp
