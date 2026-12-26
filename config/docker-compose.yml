@@ -650,6 +650,45 @@ services:
     volumes:
       - ../dashboard/coverage:/app/coverage
 
+  # Database-backed job queue suites (`npm run test:db`). They drop tables, so
+  # they get their own throwaway Postgres: no published port, data on tmpfs, and
+  # a password that exists only here.
+  db-test-postgres:
+    image: postgres:16-alpine
+    profiles:
+      - test
+    environment:
+      - POSTGRES_DB=db_test
+      - POSTGRES_USER=db_test
+      - POSTGRES_PASSWORD=disposable-test-only
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      # Over TCP: the temporary server used during init only listens on the socket.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U db_test -d db_test"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+    networks:
+      - db-test-net
+
+  db-test:
+    build:
+      context: ../dashboard
+      target: test
+    profiles:
+      - test
+    command: ["npm", "run", "test:db"]
+    environment:
+      DATABASE_URL: postgresql://db_test:disposable-test-only@db-test-postgres:5432/db_test
+      # The runner refuses to start without this, since the suites drop tables.
+      DATABASE_IS_DISPOSABLE: "1"
+    depends_on:
+      db-test-postgres:
+        condition: service_healthy
+    networks:
+      - db-test-net
+
   # exec-worker's own suite, in its image as its non-root user.
   exec-worker-test:
     build:
@@ -682,5 +721,8 @@ networks:
     external: false
   # Dashboard <-> exec-worker only; internal, so the worker has no route out.
   exec-net:
+    driver: bridge
+    internal: true
+  db-test-net:
     driver: bridge
     internal: true

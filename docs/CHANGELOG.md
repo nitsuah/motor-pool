@@ -10,6 +10,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 - Job queue: a job whose lease expires on its last attempt is now marked failed instead of returning to pending; end-to-end fencing tests in `job-queue-fencing.test.js` (#396).
+- CI: the three database-backed job queue suites now run against a disposable Postgres (`db-test` under the compose `test` profile, `npm run test:db`) and fail if one is skipped (#396).
+- Dashboard: shell commands run inside the dashboard process only when `NODE_ENV` is `development` or `test`; unset or any other value now needs the exec worker (#403).
 - Code scan: every remaining result is fixed or carries a stated reason; stored endpoint keys now require a full-length authentication tag.
 
 - SAST: triage Semgrep path-join findings; session output directories are removed only for session-shaped ids, and constant or config-only joins carry reasoned suppressions.

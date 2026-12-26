@@ -428,7 +428,7 @@ always keeps shell execution off.
 | Variable | Default (Compose) | Purpose |
 |---|---|---|
 | `WORKSPACE_EXEC` | unset | `1`/`true` enables shell exec; anything else (or unset) leaves it off |
-| `WORKSPACE_EXEC_URL` | `http://exec-worker:3300` | Where enabled commands run (the exec-worker); never enables exec by itself. Unset runs them in the dashboard |
+| `WORKSPACE_EXEC_URL` | `http://exec-worker:3300` | Where enabled commands run (the exec-worker); never enables exec by itself. Unset runs them in the dashboard, only when `NODE_ENV` is `development` or `test`; otherwise they are refused with `503` |
 | `EXEC_WORKER_TOKEN_FILE` | `/run/exec-token/token` | Shared dashboard/worker token, written by `exec-init` (or set `EXEC_WORKER_TOKEN`) |
 | `EXEC_TIMEOUT_MS` | `30000` | Per-command timeout in the worker |
 | `EXEC_MAX_OUTPUT_BYTES` | `1048576` | Combined stdout+stderr cap in the worker; the command is killed past it |
@@ -521,6 +521,12 @@ All lint, test, and quality checks run via Docker — no local Node.js required.
 
 ```powershell
 docker compose --env-file .env -f config/docker-compose.yml --profile test run --build --rm test
+```
+
+**Run database tests** (job queue suites against a throwaway Postgres):
+
+```powershell
+docker compose --env-file .env -f config/docker-compose.yml --profile test run --build --rm db-test
 ```
 
 **Nightly journeys:** Playwright "AI user" journeys with visual baselines (`tests/journeys/`, run nightly by `.github/workflows/journeys.yml`). Failures file `bot:journey` issues; [BUGS.md](https://github.com/nitsuah/motor-pool/blob/bot/journeys/BUGS.md) lists what is open. Baselines are Linux-only, so run them in the Playwright image (see `tests/journeys/README.md`).

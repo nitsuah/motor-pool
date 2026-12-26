@@ -12,7 +12,9 @@ if (!process.env.DATABASE_URL) {
   process.exit(0);
 }
 
-const OWNER = 'fence-owner';
+// Every principal and job id is new on each run, so reruns on one database pass.
+const RUN = `fence-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+const OWNER = `${RUN}-owner`;
 const queueFor = (workerId, principalId = OWNER) => createJobQueue({ principalId, workerId });
 const first = queueFor('worker-a');
 const second = queueFor('worker-b');
@@ -50,46 +52,50 @@ async function runTests() {
   );
 
   // Claim exclusivity
-  await addJob('exclusive');
+  const exclusiveId = `${RUN}-exclusive`;
+  await addJob(exclusiveId);
   const claims = await Promise.all([first.claim(), second.claim()]);
   assert.equal(claims.filter(Boolean).length, 1);
   const winner = claims[0] ? first : second;
-  assert.equal(await winner.complete('exclusive', { ok: true }), true);
-  assert.equal(await winner.complete('exclusive', { ok: false }), false);
+  assert.equal(await winner.complete(exclusiveId, { ok: true }), true);
+  assert.equal(await winner.complete(exclusiveId, { ok: false }), false);
 
   // Lease expiry requeue and stale-complete fence
-  await addJob('stale');
+  const staleId = `${RUN}-stale`;
+  await addJob(staleId);
   await first.claim();
-  await expireLease('stale');
-  assert.equal(await first.reap(), 1);
-  assert.equal((await first.get('stale')).status, 'pending');
+  await expireLease(staleId);
+  assert.ok((await first.reap()) >= 1);
+  assert.equal((await first.get(staleId)).status, 'pending');
   assert.equal((await second.claim()).attempts, 2);
-  await assertFencedOut(first, 'stale');
-  assert.equal(await second.complete('stale', { by: 'second' }), true);
-  assert.equal((await second.get('stale')).payload.result.by, 'second');
+  await assertFencedOut(first, staleId);
+  assert.equal(await second.complete(staleId, { by: 'second' }), true);
+  assert.equal((await second.get(staleId)).payload.result.by, 'second');
 
   // Two-attempt cap when the lease expires both times
-  await addJob('capped');
+  const cappedId = `${RUN}-capped`;
+  await addJob(cappedId);
   await first.claim();
-  await expireLease('capped');
+  await expireLease(cappedId);
   await first.reap();
   await second.claim();
-  await expireLease('capped');
-  assert.equal(await second.reap(), 1);
-  const capped = await second.get('capped');
+  await expireLease(cappedId);
+  assert.ok((await second.reap()) >= 1);
+  const capped = await second.get(cappedId);
   assert.equal(capped.status, 'failed');
   assert.equal(capped.error, 'lease expired on the last attempt');
   assert.equal(capped.claimed_by, null);
   assert.equal(await first.claim(), null);
-  assert.deepEqual(await eventTypes('capped'), ['claimed', 'requeued', 'claimed', 'failed']);
+  assert.deepEqual(await eventTypes(cappedId), ['claimed', 'requeued', 'claimed', 'failed']);
 
   // Cancel fence
-  await addJob('cancelled');
+  const cancelledId = `${RUN}-cancelled`;
+  await addJob(cancelledId);
   await first.claim();
-  assert.equal(await queueFor('worker-c', 'someone-else').cancel('cancelled'), false);
-  assert.equal(await first.cancel('cancelled'), true);
-  await assertFencedOut(first, 'cancelled');
-  assert.equal((await first.get('cancelled')).status, 'cancelled');
+  assert.equal(await queueFor('worker-c', `${RUN}-someone-else`).cancel(cancelledId), false);
+  assert.equal(await first.cancel(cancelledId), true);
+  await assertFencedOut(first, cancelledId);
+  assert.equal((await first.get(cancelledId)).status, 'cancelled');
 
   console.log('job-queue-fencing: all passed');
 }
