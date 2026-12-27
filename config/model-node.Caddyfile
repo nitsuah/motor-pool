@@ -7,7 +7,7 @@
 }
 
 (model) {
-	uri replace /v1/v1/ /v1/ 1
+	uri path_regexp ^/v1/v1/ /v1/
 	reverse_proxy ollama:11434 {
 		flush_interval -1
 		header_up -Authorization
