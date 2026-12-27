@@ -1,5 +1,5 @@
-const { shouldAllowShellExecution } = require('../modules/persistence.js');
-const { describe, it } = require('vitest');
+import { shouldAllowShellExecution } from '../../modules/job-queue.js';
+import { describe, it } from 'vitest';
 
 describe('job-queue fencing', () => {
   it('allows shell execution in development', () => {

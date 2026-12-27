@@ -4,6 +4,10 @@ import {
   cancelJob, reapStaleJobs, getJob, listJobs
 } from '../persistence.js';
 
+export function shouldAllowShellExecution() {
+  return process.env.NODE_ENV === 'development';
+}
+
 export function createJobQueue({ principalId, workerId, leaseSeconds = 300, pollIntervalMs = 5000 }) {
   return {
     // Claim next pending job for this principal
