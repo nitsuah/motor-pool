@@ -622,7 +622,7 @@ A model node runs one local model and nothing else of motor-pool. Another machin
 
 The presets come from published benchmarks and have not been measured on our own cards yet. The script ends with `ollama ps`: if it does not say `100% GPU`, use a smaller `-Context`.
 
-Ollama itself has no login, so it publishes no port. A small gate checks the token and passes only chat and the model list. Traffic is plain HTTP, so use it on a home or office network you trust, never on the internet. Stop it with `.\scripts\model-node.ps1 -Stop`.
+Ollama itself has no login, so it publishes no port. A small gate checks the token and passes only chat, Anthropic messages (`/v1/messages`, for Claude Code on this machine) and the model list. Traffic is plain HTTP, so use it on a home or office network you trust, never on the internet. Stop it with `.\scripts\model-node.ps1 -Stop`.
 
 ## Production Deployment
 
