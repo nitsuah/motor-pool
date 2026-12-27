@@ -18,9 +18,11 @@ describe('model node', () => {
     assert.match(service('gate'), /MODEL_NODE_TOKEN=\$\{MODEL_NODE_TOKEN:\?/);
   });
 
-  it('passes chat and the model list with the token, and nothing else', () => {
-    assert.match(gate, /header Authorization "Bearer \{\$MODEL_NODE_TOKEN\}"\n\t\tpath \/v1\/chat\/completions \/v1\/models\n/);
+  it('passes chat, messages and the model list with the token, and nothing else', () => {
+    assert.match(gate, /header Authorization "Bearer \{\$MODEL_NODE_TOKEN\}"\n\t\tpath \/v1\/chat\/completions \/v1\/messages \/v1\/v1\/messages \/v1\/models\n/);
+    assert.match(gate, /header X-Api-Key "\{\$MODEL_NODE_TOKEN\}"\n\t\tpath \/v1\/messages \/v1\/v1\/messages \/v1\/models\n/);
     assert.equal(gate.match(/reverse_proxy/g).length, 1);
+    assert.equal(gate.match(/import model/g).length, 2, 'only the two token checks lead to the model');
     assert.match(gate, /handle \{\n\t\trespond "unauthorized" 401/);
   });
 

@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Model node: the gate also passes `/v1/messages` and accepts the token as `x-api-key`, so Claude Code can use the model on its own machine without a 9router.
 - Job queue: a job whose lease expires on its last attempt is now marked failed instead of returning to pending; end-to-end fencing tests in `job-queue-fencing.test.js` (#396).
 - CI: the three database-backed job queue suites now run against a disposable Postgres (`db-test` under the compose `test` profile, `npm run test:db`) and fail if one is skipped (#396).
 - Model node: `scripts/model-node.ps1` turns a machine with an NVIDIA GPU into a model server for another machine's 9router. It picks a model by video memory and puts a token gate in front of Ollama that passes only chat and the model list. `detect-profile.ps1 -Write` now replaces an existing `DEVICE_PROFILE` line wherever it is in the file.
