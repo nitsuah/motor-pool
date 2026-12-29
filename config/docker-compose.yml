@@ -134,7 +134,10 @@ services:
       - OPENLLM_MODEL=${OPENLLM_MODEL:-}
       - PORT=3000
     volumes:
-      - openllm_data:/root/.cache
+      - openllm_data:/home/app/.cache
+    depends_on:
+      volume-init:
+        condition: service_completed_successfully
     networks:
       - agent-network
 
@@ -379,6 +382,8 @@ services:
     depends_on:
       agent-db:
         condition: service_healthy
+      volume-init:
+        condition: service_completed_successfully
       workspace-seed:
         condition: service_completed_successfully
       exec-init:
@@ -393,6 +398,24 @@ services:
   # published port, no outbound network (exec-net is internal), no docker
   # socket, no dashboard env or database credentials, and a read-only root
   # filesystem: only /workspace (and a /tmp tmpfs) are writable.
+
+  # One-shot (root, no network): hands the named volumes to uid 1000, the user
+  # the images run as. Installs made while they ran as root hold root-owned files.
+  # Only entries with another owner are touched, so later runs change nothing.
+  volume-init:
+    build:
+      context: ../tools/exec-worker
+      target: prod
+    user: "0:0"
+    command: ["find", "/volumes", "!", "-user", "1000", "-exec", "chown", "-h", "1000:1000", "{}", "+"]
+    volumes:
+      - agent_workspace:/volumes/agent_workspace
+      - agent_endpoint_data:/volumes/agent_endpoint_data
+      - agent_session_data:/volumes/agent_session_data
+      - website_output:/volumes/website_output
+      - openllm_data:/volumes/openllm_data
+    network_mode: none
+    restart: "no"
 
   # One-shot (root, no network): creates the shared token on the exec_token
   # volume if missing and hands sandbox files to the worker's uid. Never prints
@@ -452,6 +475,9 @@ services:
     build:
       context: ../dashboard
       dockerfile: Dockerfile
+    # Root, so it can read a host checkout that only its owner may open. exec-init
+    # hands the seeded files to uid 1000 afterwards.
+    user: "0:0"
     command: ["node", "scripts/seed-workspace.mjs"]
     environment:
       - WORKSPACE_ROOT=/workspace
@@ -459,6 +485,9 @@ services:
     volumes:
       - ../:/source:ro
       - agent_workspace:/workspace
+    depends_on:
+      volume-init:
+        condition: service_completed_successfully
     network_mode: none
     restart: "no"
 
@@ -565,7 +594,7 @@ services:
       - WEBSITE_PORT=3201
       # Required: the server refuses to start without it (it listens on all container interfaces)
       - MCP_AUTH_TOKEN=${MCP_AUTH_TOKEN:-}
-      - WEBSITE_OUTPUT_DIR=/output
+      - WEBSITE_OUTPUT_DIR=/app/output
       - YELP_API_KEY=${YELP_API_KEY:-}
       - GOOGLE_PLACES_API_KEY=${GOOGLE_PLACES_API_KEY:-}
       - YOUR_NAME=${YOUR_NAME:-}
@@ -582,6 +611,9 @@ services:
       # WITHOUT --project-directory so build contexts, volumes, and env_file paths
       # all resolve consistently from here.
       - ../tools/website/templates:/app/templates:ro
+    depends_on:
+      volume-init:
+        condition: service_completed_successfully
     extra_hosts:
       - "host.docker.internal:host-gateway"
     healthcheck:

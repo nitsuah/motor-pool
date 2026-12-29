@@ -23,6 +23,13 @@
 
 services:
   agent-dashboard:
+    # The dashboard runs as uid 1000; this adds the group that owns the socket.
+    # Docker Desktop: leave unset (0). Linux: write the number into the .env that
+    # Compose reads (it does not run $(...) from the file itself):
+    #   echo "DOCKER_GID=$(stat -c %g /var/run/docker.sock)" >> .env
+    # The .env files under /workspace-root must also be readable by uid 1000.
+    group_add:
+      - "${DOCKER_GID:-0}"
     build:
       args:
         INSTALL_DOCKER_CLI: "true"
