@@ -76,7 +76,7 @@ async function runTests() {
   const leaseBefore = claimed.lease_expires_at;
 
   await new Promise(r => setTimeout(r, 500));
-  const hb = await queue.heartbeat(jobId2);
+  const hb = await queue.heartbeat(jobId2, 1);
   assert.ok(hb, 'Heartbeat should succeed');
 
   const job2 = await queue.get(jobId2);
@@ -90,7 +90,7 @@ async function runTests() {
   assert.ok(claimed3);
 
   // First fail - should requeue
-  const fail1 = await queue.fail(jobId3, 'First error');
+  const fail1 = await queue.fail(jobId3, 1, 'First error');
   assert.ok(fail1.requeued, 'First fail should requeue');
 
   // Claim again (requeued job)
@@ -99,7 +99,7 @@ async function runTests() {
   assert.equal(claimed3b.attempts, 2);
 
   // Second fail - should NOT requeue (max_attempts=2)
-  const fail2 = await queue.fail(jobId3, 'Second error');
+  const fail2 = await queue.fail(jobId3, 2, 'Second error');
   assert.ok(!fail2.requeued, 'Second fail should NOT requeue');
 
   const job3 = await queue.get(jobId3);
@@ -125,7 +125,7 @@ async function runTests() {
   const jobId5 = await createJob('test-principal', 'imp', { result: 'data' });
   await queue.claim();
 
-  const completeFail = await queue.complete(jobId5, { output: 'correct' });
+  const completeFail = await queue.complete(jobId5, 1, { output: 'correct' });
   assert.ok(completeFail, 'Worker can complete');
 
   const job5 = await queue.get(jobId5);
@@ -133,7 +133,7 @@ async function runTests() {
   assert.ok(job5.payload?.result?.output === 'correct');
 
   // Try to complete already completed job
-  const completeFail2 = await queue.complete(jobId5, { output: 'again' });
+  const completeFail2 = await queue.complete(jobId5, 1, { output: 'again' });
   assert.equal(completeFail2, false, 'Cannot complete non-claimed job');
   console.log('    ✓ Complete fence works');
 

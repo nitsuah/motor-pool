@@ -36,10 +36,10 @@ async function eventTypes(id) {
   return rows.map((row) => row.event_type);
 }
 
-async function assertFencedOut(queue, id) {
-  assert.equal(await queue.heartbeat(id), false);
-  assert.equal(await queue.complete(id, { by: 'late' }), false);
-  assert.equal((await queue.fail(id, 'late')).requeued, false);
+async function assertFencedOut(queue, id, attempt = 1) {
+  assert.equal(await queue.heartbeat(id, attempt), false);
+  assert.equal(await queue.complete(id, attempt, { by: 'late' }), false);
+  assert.deepEqual(await queue.fail(id, attempt, 'late'), { requeued: false });
 }
 
 async function runTests() {
@@ -57,8 +57,8 @@ async function runTests() {
   const claims = await Promise.all([first.claim(), second.claim()]);
   assert.equal(claims.filter(Boolean).length, 1);
   const winner = claims[0] ? first : second;
-  assert.equal(await winner.complete(exclusiveId, { ok: true }), true);
-  assert.equal(await winner.complete(exclusiveId, { ok: false }), false);
+  assert.equal(await winner.complete(exclusiveId, 1, { ok: true }), true);
+  assert.equal(await winner.complete(exclusiveId, 1, { ok: false }), false);
 
   // Lease expiry requeue and stale-complete fence
   const staleId = `${RUN}-stale`;
@@ -69,8 +69,19 @@ async function runTests() {
   assert.equal((await first.get(staleId)).status, 'pending');
   assert.equal((await second.claim()).attempts, 2);
   await assertFencedOut(first, staleId);
-  assert.equal(await second.complete(staleId, { by: 'second' }), true);
+  assert.equal(await second.complete(staleId, 2, { by: 'second' }), true);
   assert.equal((await second.get(staleId)).payload.result.by, 'second');
+
+  // The same worker id reclaims: only the claim attempt tells the two apart
+  const reclaimedId = `${RUN}-reclaimed`;
+  await addJob(reclaimedId);
+  await first.claim();
+  await expireLease(reclaimedId);
+  await first.reap();
+  assert.equal((await first.claim()).attempts, 2);
+  await assertFencedOut(first, reclaimedId, 1);
+  assert.equal((await first.get(reclaimedId)).status, 'claimed');
+  assert.equal(await first.complete(reclaimedId, 2, { by: 'current' }), true);
 
   // Two-attempt cap when the lease expires both times
   const cappedId = `${RUN}-capped`;
