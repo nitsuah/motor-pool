@@ -203,6 +203,13 @@ async function runTests() {
     assert.equal(claim2.status, 200);
     assert.equal(claim2.data.job.attempts, 2);
 
+    // The first claim's attempt is refused while the second claim is live
+    const stale = await request('POST', `/imps/${jobId4}/fail`, { attempt: 1, error: 'late' });
+    assert.equal(stale.status, 403);
+    assert.equal((await request('GET', `/imps/${jobId4}`)).data.job.status, 'claimed');
+    const outOfRange = await request('POST', `/imps/${jobId4}/heartbeat`, { attempt: 2147483648 });
+    assert.equal(outOfRange.status, 400);
+
     // Second fail - should NOT requeue
     const fail2 = await request('POST', `/imps/${jobId4}/fail`, { attempt: 2, error: 'Second error' });
     assert.equal(fail2.status, 200);
@@ -211,8 +218,6 @@ async function runTests() {
 
     const job4 = (await request('GET', `/imps/${jobId4}`)).data.job;
     assert.equal(job4.status, 'failed');
-    const stale = await request('POST', `/imps/${jobId4}/fail`, { attempt: 1, error: 'late' });
-    assert.equal(stale.status, 403);
     const unfenced = await request('POST', `/imps/${jobId4}/complete`, { result: {} });
     assert.equal(unfenced.status, 400);
     console.log('    ✓ Fail requeue works');

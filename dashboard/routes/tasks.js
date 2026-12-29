@@ -240,7 +240,8 @@ export function createTasksRouter({ tasks, sessions, eventBus, logStructured, no
   // The claim's `attempts` value, echoed back by the worker as its fencing token.
   function claimAttempt(req, res) {
     const attempt = req.body?.attempt;
-    if (Number.isInteger(attempt) && attempt > 0) return attempt;
+    // The upper bound is the INTEGER column's; past it Postgres errors instead.
+    if (Number.isInteger(attempt) && attempt > 0 && attempt <= 2147483647) return attempt;
     res.status(400).json({ success: false, error: 'attempt (from the claim response) is required' });
     return null;
   }

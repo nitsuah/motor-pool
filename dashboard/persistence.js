@@ -442,28 +442,26 @@ async function cancelJob(jobId, principalId) {
 
 async function reapStaleJobs(leaseSeconds = 300) {
   if (!enabled || !pool) return 0;
-  const now = new Date();
+  // One statement, so a job never changes state without its history event.
   const result = await pool.query(
-    `UPDATE jobs
-       SET status = CASE WHEN attempts >= max_attempts THEN 'failed' ELSE 'pending' END,
-           error = CASE WHEN attempts >= max_attempts THEN 'lease expired on the last attempt' ELSE error END,
-           lease_expires_at = NULL,
-           claimed_by = NULL,
-           updated_at = $1
-     WHERE status = 'claimed'
-       AND lease_expires_at IS NOT NULL
-       AND lease_expires_at < $1
-     RETURNING id, status`,
-    [now]
+    `WITH reaped AS (
+       UPDATE jobs
+          SET status = CASE WHEN attempts >= max_attempts THEN 'failed' ELSE 'pending' END,
+              error = CASE WHEN attempts >= max_attempts THEN 'lease expired on the last attempt' ELSE error END,
+              lease_expires_at = NULL,
+              claimed_by = NULL,
+              updated_at = $1
+        WHERE status = 'claimed'
+          AND lease_expires_at IS NOT NULL
+          AND lease_expires_at < $1
+        RETURNING id, status
+     )
+     INSERT INTO job_events (job_id, event_type, actor, metadata)
+     SELECT id, CASE WHEN status = 'failed' THEN 'failed' ELSE 'requeued' END, 'reaper', $2::jsonb
+       FROM reaped`,
+    [new Date(), JSON.stringify({ reason: 'lease_expired', leaseSeconds })]
   );
-  const count = result.rowCount;
-  for (const row of result.rows) {
-    await pool.query(
-      `INSERT INTO job_events (job_id, event_type, actor, metadata) VALUES ($1, $2, 'reaper', $3)`,
-      [row.id, row.status === 'failed' ? 'failed' : 'requeued', JSON.stringify({ reason: 'lease_expired', leaseSeconds })]
-    );
-  }
-  return count;
+  return result.rowCount;
 }
 
 async function getJob(jobId) {
