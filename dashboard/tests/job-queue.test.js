@@ -125,7 +125,7 @@ async function runTests() {
   assert.ok(claimed1);
   assert.equal(claimed1.attempts, 1);
 
-  const fail1 = await failJob(jobId3, 'worker-fail', 'First error');
+  const fail1 = await failJob(jobId3, 'worker-fail', 1, 'First error');
   assert.ok(fail1.requeued, 'First fail should requeue');
   assert.equal(fail1.attempts, 1);
 
@@ -134,7 +134,7 @@ async function runTests() {
   assert.ok(claimed2);
   assert.equal(claimed2.attempts, 2);
 
-  const fail2 = await failJob(jobId3, 'worker-fail', 'Second error');
+  const fail2 = await failJob(jobId3, 'worker-fail', 2, 'Second error');
   assert.ok(!fail2.requeued, 'Second fail should NOT requeue (max_attempts=2)');
   assert.equal(fail2.attempts, 2);
 
@@ -171,11 +171,11 @@ async function runTests() {
   assert.ok(claimed5);
 
   // Try to complete by worker-b - should fail
-  const completeFail = await completeJob(jobId5, 'worker-b', { output: 'wrong' });
+  const completeFail = await completeJob(jobId5, 'worker-b', 1, { output: 'wrong' });
   assert.equal(completeFail, false, 'Wrong worker cannot complete');
 
   // Complete by worker-a - should succeed
-  const completeSuccess = await completeJob(jobId5, 'worker-a', { output: 'correct' });
+  const completeSuccess = await completeJob(jobId5, 'worker-a', 1, { output: 'correct' });
   assert.equal(completeSuccess, true, 'Correct worker can complete');
 
   const job5 = await getJob(jobId5);
@@ -193,14 +193,14 @@ async function runTests() {
   const leaseBefore = claimed6.lease_expires_at;
 
   await new Promise(r => setTimeout(r, 500));
-  const hb = await heartbeatJob(jobId6, 'worker-heartbeat', 2);
+  const hb = await heartbeatJob(jobId6, 'worker-heartbeat', 1, 2);
   assert.ok(hb, 'Heartbeat should succeed');
 
   const job6 = await getJob(jobId6);
   assert.ok(new Date(job6.lease_expires_at) > new Date(leaseBefore), 'Lease should be extended');
 
   // Heartbeat by wrong worker should fail
-  const hbFail = await heartbeatJob(jobId6, 'worker-wrong', 2);
+  const hbFail = await heartbeatJob(jobId6, 'worker-wrong', 1, 2);
   assert.equal(hbFail, false, 'Wrong worker heartbeat fails');
   console.log('    ✓ Heartbeat works');
 
