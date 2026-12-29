@@ -101,6 +101,8 @@ docker compose --env-file .env -f config/docker-compose.yml --profile test run -
 ### 2. Coverage
 ```bash
 # Coverage baseline from the dashboard image (Docker path)
+# Linux: the container writes reports as uid 1000, so hand it the directory first.
+mkdir -p dashboard/coverage && sudo chown -R 1000 dashboard/coverage
 docker compose --env-file .env -f config/docker-compose.yml --profile test run --build --rm test npm run test:coverage
 
 # Native path (no host Docker required) — run from dashboard/

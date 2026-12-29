@@ -475,6 +475,9 @@ services:
     build:
       context: ../dashboard
       dockerfile: Dockerfile
+    # Root, so it can read a host checkout that only its owner may open. exec-init
+    # hands the seeded files to uid 1000 afterwards.
+    user: "0:0"
     command: ["node", "scripts/seed-workspace.mjs"]
     environment:
       - WORKSPACE_ROOT=/workspace
