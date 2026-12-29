@@ -21,7 +21,9 @@
 #
 # Security boundary:
 #   - All /api/workspace/* routes reject paths that escape /workspace (path traversal guard).
-#   - Git commits run as the container user (root by default in the base image) — set
+#   - The container runs as uid 1000 (`node`). On Linux the folder must be writable
+#     by that uid, or agents can only read it.
+#   - Git commits run as that user — set
 #     GIT_AUTHOR_NAME / GIT_AUTHOR_EMAIL env vars if you want attributed commits.
 #   - The mount is read-write; the agent can create and overwrite files. Keep the
 #     workspace path narrowly scoped (one project, not your entire home directory).

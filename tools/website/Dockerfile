@@ -25,12 +25,12 @@ COPY templates/ ./templates/
 
 # Output volume mounted here — matches OUTPUT_DIR default in server.js and
 # the $OutputDir default in every PS1 script (Join-Path $PSScriptRoot .. output)
-RUN mkdir -p /app/output
+RUN mkdir -p /app/output && chown node:node /app/output
 VOLUME ["/app/output"]
 
 EXPOSE 3201
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
     CMD node -e "require('http').get('http://localhost:3201/health',(r)=>{process.exit(r.statusCode===200?0:1)}).on('error',()=>process.exit(1))"
 
-# nosemgrep: dockerfile.security.missing-user.missing-user -- existing volumes hold root-owned files; tracked in nitsuah/motor-pool#432
+USER node
 CMD ["node", "server.js"]

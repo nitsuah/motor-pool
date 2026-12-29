@@ -52,7 +52,8 @@ jobs:
         # lcov report survives after --rm. Pre-create it so the mount lands with the
         # runner user's ownership rather than being auto-created as root by the Docker
         # daemon, which would leave a later step unable to clean it up.
-        run: mkdir -p dashboard/coverage
+        # The container writes it as uid 1000, which is not the runner's uid.
+        run: mkdir -p dashboard/coverage && chmod 777 dashboard/coverage
       - name: Run unit tests with coverage
         # test:coverage runs test:unit under c8 and writes coverage/lcov.info (see
         # dashboard/package.json) — same fail-fast-on-test-failure behavior as plain
