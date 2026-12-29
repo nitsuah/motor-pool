@@ -237,6 +237,15 @@ export function createTasksRouter({ tasks, sessions, eventBus, logStructured, no
     return createJobQueue({ principalId, workerId, leaseSeconds: 300 });
   }
 
+  // The claim's `attempts` value, echoed back by the worker as its fencing token.
+  function claimAttempt(req, res) {
+    const attempt = req.body?.attempt;
+    // The upper bound is the INTEGER column's; past it Postgres errors instead.
+    if (Number.isInteger(attempt) && attempt > 0 && attempt <= 2147483647) return attempt;
+    res.status(400).json({ success: false, error: 'attempt (from the claim response) is required' });
+    return null;
+  }
+
   router.post('/imps', express.json(), async (req, res) => {
     const queue = getJobQueue(req);
     if (!queue) return res.status(401).json({ success: false, error: 'Principal not found' });
@@ -305,12 +314,14 @@ export function createTasksRouter({ tasks, sessions, eventBus, logStructured, no
     }
   });
 
-  router.post('/imps/:id/heartbeat', async (req, res) => {
+  router.post('/imps/:id/heartbeat', express.json(), async (req, res) => {
     const queue = getJobQueue(req);
     if (!queue) return res.status(401).json({ success: false, error: 'Principal not found' });
 
+    const attempt = claimAttempt(req, res);
+    if (attempt === null) return;
     try {
-      const ok = await queue.heartbeat(req.params.id);
+      const ok = await queue.heartbeat(req.params.id, attempt);
       if (!ok) return res.status(403).json({ success: false, error: 'Cannot heartbeat (not claimer or not claimed)' });
       const job = await queue.get(req.params.id);
       res.json({ success: true, job });
@@ -325,8 +336,10 @@ export function createTasksRouter({ tasks, sessions, eventBus, logStructured, no
     if (!queue) return res.status(401).json({ success: false, error: 'Principal not found' });
 
     const { result = {} } = req.body || {};
+    const attempt = claimAttempt(req, res);
+    if (attempt === null) return;
     try {
-      const ok = await queue.complete(req.params.id, result);
+      const ok = await queue.complete(req.params.id, attempt, result);
       if (!ok) return res.status(403).json({ success: false, error: 'Cannot complete (not claimer or not claimed)' });
       const job = await queue.get(req.params.id);
       res.json({ success: true, job });
@@ -341,9 +354,11 @@ export function createTasksRouter({ tasks, sessions, eventBus, logStructured, no
     if (!queue) return res.status(401).json({ success: false, error: 'Principal not found' });
 
     const { error = 'Unknown error' } = req.body || {};
+    const attempt = claimAttempt(req, res);
+    if (attempt === null) return;
     try {
-      const result = await queue.fail(req.params.id, error);
-      if (!result) return res.status(403).json({ success: false, error: 'Cannot fail (not claimer or not claimed)' });
+      const result = await queue.fail(req.params.id, attempt, error);
+      if (result.attempts === undefined) return res.status(403).json({ success: false, error: 'Cannot fail (not claimer or not claimed)' });
       const job = await queue.get(req.params.id);
       res.json({ success: true, job, requeued: result.requeued, attempts: result.attempts, maxAttempts: result.maxAttempts });
     } catch (err) {

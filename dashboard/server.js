@@ -15,6 +15,7 @@ import {
   initPersistence,
   persistEvent,
 } from './persistence.js';
+import { createJobQueue } from './modules/job-queue.js';
 import {
   getStatus as getTracingStatus,
   initTracing,
@@ -86,6 +87,8 @@ const app = express();
 
 await initTracing(logStructured);
 await initPersistence(logStructured);
+// Requeues (or fails) jobs whose lease ran out; a no-op without Postgres.
+createJobQueue({ pollIntervalMs: 60_000 }).startReaper((err) => logStructured('warn', 'job_reap_failed', { error: err.message }));
 
 // Principals & API tokens: Postgres when persistence is up; in-memory only when no
 // database is configured. A configured but unreachable database fails closed.
