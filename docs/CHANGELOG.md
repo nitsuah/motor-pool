@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Dependencies: update `semver` in the root and dashboard lockfiles to clear the one `npm audit` advisory.
 - Job queue: `heartbeat`, `complete` and `fail` now require the claim's `attempts` value (`attempt` in the `/api/imps` body), so a late call from an earlier claim by the same principal is refused; a stale `fail` returns 403 instead of success, and the dashboard now runs the lease reaper every minute.
 - Model node: the gate also passes `/v1/messages` and accepts the token as `x-api-key`, so Claude Code can use the model on its own machine without a 9router.
 - Job queue: a job whose lease expires on its last attempt is now marked failed instead of returning to pending; end-to-end fencing tests in `job-queue-fencing.test.js` (#396).
