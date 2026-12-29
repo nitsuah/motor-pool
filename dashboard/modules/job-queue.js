@@ -10,13 +10,13 @@ export function createJobQueue({ principalId, workerId, leaseSeconds = 300, poll
     async claim() { return claimNextJob(principalId, workerId, leaseSeconds); },
 
     // Heartbeat to extend lease
-    async heartbeat(jobId) { return heartbeatJob(jobId, workerId, leaseSeconds); },
+    async heartbeat(jobId, attempt) { return heartbeatJob(jobId, workerId, attempt, leaseSeconds); },
 
-    // Complete job (fenced by worker)
-    async complete(jobId, result) { return completeJob(jobId, workerId, result); },
+    // Complete job (fenced by worker and claim attempt)
+    async complete(jobId, attempt, result) { return completeJob(jobId, workerId, attempt, result); },
 
     // Fail job (increments attempts, requeues if < max_attempts)
-    async fail(jobId, error) { return failJob(jobId, workerId, error); },
+    async fail(jobId, attempt, error) { return failJob(jobId, workerId, attempt, error); },
 
     // Cancel job (fenced by principal)
     async cancel(jobId) { return cancelJob(jobId, principalId); },
@@ -31,8 +31,11 @@ export function createJobQueue({ principalId, workerId, leaseSeconds = 300, poll
     async list(status) { return listJobs(principalId, status); },
 
     // Start background reaper
-    startReaper() {
-      const timer = setInterval(() => this.reap(), pollIntervalMs);
+    startReaper(onReapError) {
+      const timer = setInterval(() => {
+        this.reap().catch((error) => onReapError?.(error));
+      }, pollIntervalMs);
+      timer.unref();
       return { stop: () => clearInterval(timer) };
     },
   };

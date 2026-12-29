@@ -335,7 +335,10 @@ async function claimNextJob(principalId, workerId, leaseSeconds = 300) {
   return job;
 }
 
-async function heartbeatJob(jobId, workerId, leaseSeconds = 300) {
+// `attempt` is the fencing token: the `attempts` value returned by the claim. Each
+// claim raises it, so a late call from an earlier claim matches no row, even when
+// the same worker id holds the newer one.
+async function heartbeatJob(jobId, workerId, attempt, leaseSeconds = 300) {
   if (!enabled || !pool) return false;
   const now = new Date();
   const leaseExpiresAt = new Date(now.getTime() + leaseSeconds * 1000);
@@ -346,8 +349,9 @@ async function heartbeatJob(jobId, workerId, leaseSeconds = 300) {
      WHERE id = $1
        AND claimed_by = $2
        AND status = 'claimed'
+       AND attempts = $5
      RETURNING id`,
-    [jobId, workerId, leaseExpiresAt, now]
+    [jobId, workerId, leaseExpiresAt, now, attempt]
   );
   if (result.rowCount === 0) return false;
   await pool.query(
@@ -357,7 +361,7 @@ async function heartbeatJob(jobId, workerId, leaseSeconds = 300) {
   return true;
 }
 
-async function completeJob(jobId, workerId, resultData) {
+async function completeJob(jobId, workerId, attempt, resultData) {
   if (!enabled || !pool) return false;
   const now = new Date();
   const result = await pool.query(
@@ -369,8 +373,9 @@ async function completeJob(jobId, workerId, resultData) {
      WHERE id = $1
        AND claimed_by = $2
        AND status IN ('claimed', 'running')
+       AND attempts = $5
      RETURNING id`,
-    [jobId, workerId, now, JSON.stringify(resultData || {})]
+    [jobId, workerId, now, JSON.stringify(resultData || {}), attempt]
   );
   if (result.rowCount === 0) return false;
   await pool.query(
@@ -380,7 +385,7 @@ async function completeJob(jobId, workerId, resultData) {
   return true;
 }
 
-async function failJob(jobId, workerId, error) {
+async function failJob(jobId, workerId, attempt, error) {
   if (!enabled || !pool) return { requeued: false };
   const now = new Date();
   const jobResult = await pool.query(
@@ -388,13 +393,14 @@ async function failJob(jobId, workerId, error) {
        SET updated_at = $3,
            error = $4,
            status = CASE WHEN attempts >= max_attempts THEN 'failed' ELSE 'pending' END,
-           lease_expires_at = CASE WHEN attempts >= max_attempts THEN NULL ELSE lease_expires_at END,
-           claimed_by = CASE WHEN attempts >= max_attempts THEN NULL ELSE claimed_by END
+           lease_expires_at = NULL,
+           claimed_by = NULL
      WHERE id = $1
        AND claimed_by = $2
        AND status IN ('claimed', 'running')
+       AND attempts = $5
      RETURNING id, attempts, max_attempts, status`,
-    [jobId, workerId, now, error]
+    [jobId, workerId, now, error, attempt]
   );
   if (jobResult.rowCount === 0) return { requeued: false };
   const job = jobResult.rows[0];

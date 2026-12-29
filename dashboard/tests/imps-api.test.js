@@ -131,7 +131,7 @@ async function runTests() {
 
     await new Promise(r => setTimeout(r, 500));
 
-    const hbRes = await request('POST', `/imps/${jobId2}/heartbeat`);
+    const hbRes = await request('POST', `/imps/${jobId2}/heartbeat`, { attempt: 1 });
     assert.equal(hbRes.status, 200);
     assert.ok(hbRes.data.success);
 
@@ -150,7 +150,7 @@ async function runTests() {
     });
 
     await request('POST', `/imps/${jobId3}/claim`);
-    const completeRes = await request('POST', `/imps/${jobId3}/complete`, { result: { output: 'done' } });
+    const completeRes = await request('POST', `/imps/${jobId3}/complete`, { attempt: 1, result: { output: 'done' } });
     assert.equal(completeRes.status, 200);
     assert.ok(completeRes.data.success);
     assert.equal(completeRes.data.job.status, 'completed');
@@ -176,7 +176,7 @@ async function runTests() {
     const completeFail = await fetch(`http://127.0.0.1:${port2}/api/imps/${jobId3}/complete`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ result: { output: 'fail' } }),
+      body: JSON.stringify({ attempt: 1, result: { output: 'fail' } }),
     });
     assert.equal(completeFail.status, 403);
     server2.close();
@@ -193,7 +193,7 @@ async function runTests() {
     });
 
     await request('POST', `/imps/${jobId4}/claim`);
-    const fail1 = await request('POST', `/imps/${jobId4}/fail`, { error: 'First error' });
+    const fail1 = await request('POST', `/imps/${jobId4}/fail`, { attempt: 1, error: 'First error' });
     assert.equal(fail1.status, 200);
     assert.ok(fail1.data.success);
     assert.ok(fail1.data.requeued);
@@ -204,13 +204,17 @@ async function runTests() {
     assert.equal(claim2.data.job.attempts, 2);
 
     // Second fail - should NOT requeue
-    const fail2 = await request('POST', `/imps/${jobId4}/fail`, { error: 'Second error' });
+    const fail2 = await request('POST', `/imps/${jobId4}/fail`, { attempt: 2, error: 'Second error' });
     assert.equal(fail2.status, 200);
     assert.ok(fail2.data.success);
     assert.ok(!fail2.data.requeued);
 
     const job4 = (await request('GET', `/imps/${jobId4}`)).data.job;
     assert.equal(job4.status, 'failed');
+    const stale = await request('POST', `/imps/${jobId4}/fail`, { attempt: 1, error: 'late' });
+    assert.equal(stale.status, 403);
+    const unfenced = await request('POST', `/imps/${jobId4}/complete`, { result: {} });
+    assert.equal(unfenced.status, 400);
     console.log('    ✓ Fail requeue works');
 
     // Test 7: Cancel by owner succeeds, other principal gets 403
