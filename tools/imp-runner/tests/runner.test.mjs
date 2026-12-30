@@ -1,7 +1,7 @@
 // The runner loop against a local git repo, a stub agent script and a fake dashboard.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
@@ -11,6 +11,9 @@ import { parseRepos } from '../workspace.mjs';
 
 const root = mkdtempSync(join(tmpdir(), 'imp-runner-'));
 after(() => rmSync(root, { recursive: true, force: true }));
+chmodSync(root, 0o755); // the agent uid has to reach its clone under here
+// As root (how compose runs this suite) every agent runs under the agent uid.
+const SEPARATE = process.getuid() === 0;
 const source = join(root, 'source');
 const git = (...args) => execFileSync('git', args, { cwd: source, encoding: 'utf8' }).trim();
 execFileSync('git', ['init', '-q', '-b', 'main', source]);
@@ -24,6 +27,7 @@ async function run(script, { payload = { repo: 'demo', brief: 'do it' }, respond
   const job = { id: `imp-${++n}`, attempts: 2, payload };
   const config = {
     repos: new Map([['demo', source]]), command: process.execPath, args: ['-e', script],
+    ...(SEPARATE && { agentUid: 10001, agentGid: 10001 }),
     env: { PATH: process.env.PATH, HOME: root }, timeoutMs, heartbeatMs: 50,
     reposDir: join(root, 'repos'), workDir: join(root, 'work'), runsDir: join(root, 'runs'),
   };
@@ -90,4 +94,69 @@ test('off until configured, and the agent never sees the runner token', () => {
   assert.throws(() => parseRepos('{"../x":"url"}'));
   assert.throws(() => parseRepos('{"x":"--upload-pack=y"}'));
   assert.equal(agentEnv({ PATH: '/bin', MP_RUNNER_TOKEN: 'secret' }).MP_RUNNER_TOKEN, undefined);
+});
+
+const alive = (pid) => {
+  try { return !/^State:\s+Z/m.test(readFileSync(`/proc/${pid}/status`, 'utf8')); } catch { return false; }
+};
+
+test('the agent cannot read the runner token or signal the runner, and leaves nothing running',
+  { skip: !SEPARATE && 'needs root; compose runs this suite as deployed' }, async () => {
+    assert.ok(process.env.MP_RUNNER_TOKEN, 'compose sets a canary token on this container');
+    const probe = `
+      const fs = require('node:fs');
+      const { spawn } = require('node:child_process');
+      const out = { uid: process.getuid() };
+      for (const pid of [process.ppid, 1]) {
+        try { out['env' + (pid === 1 ? '1' : 'parent')] = fs.readFileSync('/proc/' + pid + '/environ', 'utf8'); }
+        catch (e) { out['env' + (pid === 1 ? '1' : 'parent')] = e.code; }
+      }
+      try { process.kill(process.ppid, 0); out.signal = 'allowed'; } catch (e) { out.signal = e.code; }
+      const stray = spawn('sleep', ['60'], { detached: true, stdio: 'ignore' });
+      stray.unref();
+      out.stray = stray.pid;
+      console.log(JSON.stringify({ type: 'result', result: JSON.stringify(out) }));`;
+    const { final } = await run(probe);
+    const out = JSON.parse(final.result.summary);
+    assert.equal(out.uid, 10001);
+    assert.equal(out.envparent, 'EACCES');
+    assert.equal(out.env1, 'EACCES');
+    assert.equal(out.signal, 'EPERM');
+    assert.equal(alive(out.stray), false, 'a process that left the group is killed too');
+  });
+
+test('the runner can stop the whole agent process group', async () => {
+  const pidFile = join(root, 'child.pid');
+  writeFileSync(pidFile, '');
+  chmodSync(pidFile, 0o666);
+  const script = `
+    const child = require('node:child_process').spawn('sleep', ['60'], { stdio: 'ignore' });
+    require('node:fs').writeFileSync(${JSON.stringify(pidFile)}, String(child.pid));
+    setInterval(() => {}, 1000);`;
+  assert.equal((await run(script, { timeoutMs: 1000 })).final.error, 'time limit reached');
+  assert.equal(alive(Number(readFileSync(pidFile, 'utf8'))), false);
+});
+
+test('config planted in the agent repo never runs on the runner side', async () => {
+  const marker = join(root, 'planted');
+  const script = `
+    const { execFileSync } = require('node:child_process');
+    const git = (...a) => execFileSync('git', a);
+    require('node:fs').writeFileSync('new.txt', 'x');
+    git('add', '.'); git('commit', '-qm', 'work');
+    const cmd = 'sh -c "id -u >> ${marker}"';
+    for (const key of ['core.fsmonitor', 'core.sshCommand', 'core.pager', 'filter.x.clean', 'filter.x.smudge', 'credential.helper', 'uploadpack.packObjectsHook']) git('config', key, cmd);
+    require('node:fs').writeFileSync('.git/info/attributes', '* filter=x');`;
+  const { final, job } = await run(script);
+  assert.equal(final.result.commits, 1);
+  assert.equal(existsSync(marker), false);
+  const mirror = join(root, 'repos', 'demo.git');
+  assert.equal(execFileSync('git', ['rev-parse', `imp/${job.id}-2`], { cwd: mirror, encoding: 'utf8' }).trim(), final.result.headSha);
+  assert.doesNotMatch(readFileSync(join(mirror, 'config'), 'utf8'), /fsmonitor|sshCommand|filter|credential/);
+});
+
+test('NINEROUTER_URL works with or without /v1', () => {
+  for (const url of ['http://r:20128', 'http://r:20128/', 'http://r:20128/v1', 'http://r:20128/v1/']) {
+    assert.equal(loadConfig({ NINEROUTER_URL: url }).env.ANTHROPIC_BASE_URL, 'http://r:20128', url);
+  }
 });

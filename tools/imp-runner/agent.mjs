@@ -1,6 +1,7 @@
-// Runs the headless agent in a worktree with a scrubbed environment, a wall-clock
-// limit and an abort signal (lost claim or shutdown).
-import { spawn } from 'node:child_process';
+// Runs the headless agent in a clone, under its own uid so it cannot read the
+// runner's memory or environment or signal it, with a scrubbed environment, a
+// wall-clock limit and an abort signal (lost claim or shutdown).
+import { execFile, spawn } from 'node:child_process';
 import { createWriteStream } from 'node:fs';
 import { HoldError } from './workspace.mjs';
 
@@ -25,10 +26,20 @@ export function agentEnv(env) {
   return out;
 }
 
-export function runAgent({ command, args, cwd, env, input, logFile, timeoutMs, signal, killGraceMs = 10_000 }) {
+/**
+ * SIGKILL every process of the agent uid, including ones that left the process
+ * group. `kill -1` hits all the caller may signal, so it only ever runs as a
+ * non-root uid other than our own.
+ */
+export function killAgentProcesses(agent) {
+  if (!agent || !(agent.uid > 0) || agent.uid === process.getuid()) return Promise.resolve();
+  return new Promise((resolve) => execFile('/bin/sh', ['-c', 'kill -s KILL -- -1'], agent, () => resolve()));
+}
+
+export function runAgent({ command, args, cwd, env, input, logFile, timeoutMs, signal, agent, killGraceMs = 10_000 }) {
   return new Promise((resolve, reject) => {
     // Its own process group, so a kill also reaches the tools it started.
-    const child = spawn(command, args, { cwd, env, detached: true, stdio: ['pipe', 'pipe', 'pipe'] });
+    const child = spawn(command, args, { cwd, env, detached: true, stdio: ['pipe', 'pipe', 'pipe'], ...agent });
     const log = createWriteStream(logFile, { flags: 'a' });
     log.on('error', () => {});
     let last = '';

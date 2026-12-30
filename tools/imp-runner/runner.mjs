@@ -3,8 +3,8 @@
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { agentEnv, claudeArgs, runAgent } from './agent.mjs';
-import { git, HoldError, parseRepos, prepareWorktree, removeWorktree } from './workspace.mjs';
+import { agentEnv, claudeArgs, killAgentProcesses, runAgent } from './agent.mjs';
+import { collectBranch, HoldError, parseRepos, prepareWorktree, removeWorktree } from './workspace.mjs';
 
 const num = (value, fallback) => (Number(value) > 0 ? Number(value) : fallback);
 const sleep = (ms, signal) => new Promise((resolve) => {
@@ -14,15 +14,18 @@ const sleep = (ms, signal) => new Promise((resolve) => {
 });
 
 export function loadConfig(env = process.env) {
-  const router = String(env.NINEROUTER_URL || 'http://host.docker.internal:20128').replace(/\/+$/, '');
+  // Claude Code appends /v1/messages itself; NINEROUTER_URL may or may not end in /v1.
+  const router = String(env.NINEROUTER_URL || 'http://host.docker.internal:20128').replace(/\/+$/, '').replace(/\/v1$/, '');
   const config = {
     url: String(env.MP_URL || 'http://agent-dashboard:3000').replace(/\/+$/, ''),
     token: String(env.MP_RUNNER_TOKEN || '').trim(),
     repos: parseRepos(env.IMP_REPOS),
     apiKey: String(env.NINEROUTER_API_KEY || '').trim(),
     command: 'claude',
+    agentUid: 10001, // the `agent` user in the Dockerfile
+    agentGid: 10001,
     args: claudeArgs({ model: env.IMP_MODEL || env.NINEROUTER_MODEL || 'MAX', maxCostUsd: num(env.IMP_MAX_COST_USD, 5) }),
-    env: agentEnv({ ...env, ANTHROPIC_BASE_URL: `${router}/v1`, ANTHROPIC_API_KEY: env.NINEROUTER_API_KEY }),
+    env: agentEnv({ ...env, ANTHROPIC_BASE_URL: router, ANTHROPIC_API_KEY: env.NINEROUTER_API_KEY }),
     timeoutMs: num(env.IMP_MAX_MINUTES, 30) * 60_000,
     heartbeatMs: num(env.IMP_HEARTBEAT_SECONDS, 30) * 1000,
     pollMs: num(env.IMP_POLL_SECONDS, 30) * 1000,
@@ -66,25 +69,32 @@ export async function runJob({ job, leaseSeconds, config, api, log, shutdown }) 
     return res.status;
   };
 
+  const agent = config.agentUid ? { uid: config.agentUid, gid: config.agentGid } : undefined;
   let tree;
   try {
     const brief = job.payload?.brief;
     if (typeof brief !== 'string' || !brief.trim()) throw new HoldError('payload.brief is required');
-    tree = await prepareWorktree({ repos: config.repos, reposDir: config.reposDir, workDir: config.workDir, job });
-    await mkdir(config.runsDir, { recursive: true });
+    tree = await prepareWorktree({ repos: config.repos, reposDir: config.reposDir, workDir: config.workDir, job, agent });
+    await mkdir(config.runsDir, { recursive: true, mode: 0o700 });
     const run = await runAgent({
-      command: config.command, args: config.args, env: config.env, cwd: tree.dir, input: brief,
+      command: config.command, args: config.args, cwd: tree.dir, input: brief, agent,
+      env: {
+        ...config.env, HOME: tree.home, TMPDIR: tree.home,
+        GIT_AUTHOR_NAME: '9router imp', GIT_AUTHOR_EMAIL: 'noreply@anthropic.com',
+        GIT_COMMITTER_NAME: '9router imp', GIT_COMMITTER_EMAIL: 'noreply@anthropic.com',
+      },
       logFile: join(config.runsDir, `${job.id}-${attempt}.jsonl`),
       timeoutMs: config.timeoutMs, signal: AbortSignal.any([lost.signal, shutdown]),
     });
+    await killAgentProcesses(agent); // nothing of this job runs while its commits are read
     if (lost.signal.aborted) return 'lost';
     if (run.stopped === 'aborted') { await report('fail', { error: 'runner shut down' }); return 'failed'; }
     if (run.stopped === 'timeout') { await report('fail', { error: 'time limit reached' }); return 'failed'; }
     if (run.code !== 0) { await report('fail', { error: `agent exited with code ${run.code}: ${run.summary}` }); return 'failed'; }
-    const commits = Number(await git(tree.dir, 'rev-list', '--count', `${tree.baseSha}..HEAD`));
+    const { headSha, commits } = await collectBranch(tree, { reposDir: config.reposDir, agent });
     const result = {
       outcome: commits ? 'branch_ready' : 'no_change', branch: tree.branch, baseSha: tree.baseSha,
-      headSha: await git(tree.dir, 'rev-parse', 'HEAD'), commits, summary: run.summary, costUsd: run.costUsd,
+      headSha, commits, summary: run.summary, costUsd: run.costUsd,
     };
     return (await report('complete', { result })) === 200 ? 'completed' : 'lost';
   } catch (err) {
@@ -94,6 +104,7 @@ export async function runJob({ job, leaseSeconds, config, api, log, shutdown }) 
     return hold ? 'held' : 'failed';
   } finally {
     clearInterval(beat);
+    await killAgentProcesses(agent);
     if (tree) await removeWorktree(tree).catch((err) => log('warn', 'cleanup_failed', { jobId: job.id, error: err.message }));
   }
 }
@@ -127,6 +138,8 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const config = loadConfig();
   const shutdown = new AbortController();
   for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => shutdown.abort());
+  // Without root the agent could not be given its own uid, so it must not run.
+  if (process.getuid?.() !== 0) config.missing.push('root (to start the agent under its own uid)');
   if (config.missing.length) {
     log('warn', 'runner_idle', { missing: config.missing });
     const keepAlive = setInterval(() => {}, 60_000);

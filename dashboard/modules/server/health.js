@@ -29,6 +29,7 @@ export async function apiHealthHandler(req, res) {
   const probeEndpoint = async ([key, config]) => {
     // Optional cloud providers should not degrade the dashboard health while
     // they are not configured. They become probeable once an API key is set.
+    if (config.disabled) return [key, 'unavailable'];
     if (config.requiresKey && !config.apiKey) return [key, 'unconfigured'];
     try {
       if (config.apiStyle === 'openai') {

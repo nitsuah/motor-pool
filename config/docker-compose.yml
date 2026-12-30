@@ -414,9 +414,6 @@ services:
       - agent_session_data:/volumes/agent_session_data
       - website_output:/volumes/website_output
       - openllm_data:/volumes/openllm_data
-      - imp_repos:/volumes/imp_repos
-      - imp_work:/volumes/imp_work
-      - imp_runs:/volumes/imp_runs
     network_mode: none
     restart: "no"
 
@@ -507,6 +504,17 @@ services:
     restart: unless-stopped
     profiles:
       - imps
+    # Root only to start the agent under its own uid and clean up after it.
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - KILL
+      - SETGID
+      - SETUID
+    security_opt:
+      - no-new-privileges:true
     environment:
       - MP_URL=http://agent-dashboard:3000
       - MP_RUNNER_TOKEN=${MP_RUNNER_TOKEN:-}
@@ -528,12 +536,14 @@ services:
         condition: service_started
       imp-docker:
         condition: service_started
-      volume-init:
-        condition: service_completed_successfully
     networks:
       - agent-network
       - imp-net
 
+  # WARNING: anyone who can queue an imp can effectively get root on the Docker
+  # host, because the agent can start privileged containers in this sidecar.
+  # The separate agent uid in imp-runner does not protect against that.
+  #
   # Docker-in-Docker for the imps' test containers. It needs `privileged`, so it
   # is opt-in; the host's Docker socket is never mounted. Its API has no auth and
   # is reachable only from imp-net. /work is shared so `-v /work/...` resolves.
@@ -783,6 +793,7 @@ services:
     networks:
       - db-test-net
 
+  # Same capabilities as imp-runner, so the uid separation is tested as deployed.
   imp-runner-test:
     build:
       context: ../tools/imp-runner
@@ -790,6 +801,18 @@ services:
     profiles:
       - test
     network_mode: none
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - KILL
+      - SETGID
+      - SETUID
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      - MP_RUNNER_TOKEN=canary-runner-token
 
   # exec-worker's own suite, in its image as its non-root user.
   exec-worker-test:
