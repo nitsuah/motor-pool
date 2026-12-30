@@ -65,6 +65,11 @@ jobs:
         run: docker compose --env-file .env -f config/docker-compose.yml --profile test run --build --rm exec-worker-test
       - name: Run imp-runner tests
         run: docker compose --env-file .env -f config/docker-compose.yml --profile test run --build --rm imp-runner-test
+      - name: Check the rootless imp-docker sidecar
+        run: |
+          # Ubuntu 23.10+ blocks unprivileged user namespaces by default.
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          POSTGRES_PASSWORD=unused sh tools/imp-runner/tests/sidecar-check.sh
       - name: Run SSRF regression tests
         run: docker compose --env-file .env -f config/docker-compose.yml --profile test run --rm test npm run test:ssrf
       - name: Upload coverage report
