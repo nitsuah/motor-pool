@@ -1112,7 +1112,7 @@
     },
     "llm_openllm": {
      "key": "llm_openllm",
-     "label": "OpenLLM",
+     "label": "llama.cpp",
      "backendType": "openllm-container",
      "composeService": "llm_openllm",
      "composeProfile": "openllm",

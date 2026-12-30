@@ -30,7 +30,7 @@ export function getServiceRegistry() {
       disabledReason: BB_MCP_ENABLED ? null : 'BB_MCP_ENABLED=false',
     },
     llm_openllm: {
-      key: 'llm_openllm', label: 'OpenLLM', backendType: 'openllm-container',
+      key: 'llm_openllm', label: 'llama.cpp', backendType: 'openllm-container',
       composeService: 'llm_openllm', composeProfile: 'openllm', ports: '8082:3000',
       controllable: OPENLLM_ENABLED, checkType: 'http', probePath: '/v1/models',
       candidates: [LLM_CONFIG.openllm.url],
