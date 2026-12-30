@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- 9router: with `NINEROUTER_API_KEY` set, the dashboard checks `NINEROUTER_URL` through the endpoint guard at startup and logs whether `NINEROUTER_MODEL` is served; a metadata, link-local or invalid URL turns the endpoint off. A private address such as `host.docker.internal` needs a `DASHBOARD_ENDPOINT_ALLOW_HOSTS` entry to be checked (chat works either way) (#457).
 - Containers: the dashboard, website, content-gen and openllm images run as uid 1000 instead of root; a one-shot `volume-init` service hands existing volumes over. Linux users of the Docker-control overlay must set `DOCKER_GID`. The website tool now writes to its `website_output` volume (it was writing to `/output`, outside it) (#432).
 - Dependencies: update `semver` in the root and dashboard lockfiles to clear the one `npm audit` advisory.
 - Job queue: `heartbeat`, `complete` and `fail` now require the claim's `attempts` value (`attempt` in the `/api/imps` body), so a late call from an earlier claim by the same principal is refused; a stale `fail` returns 403 instead of success, and the dashboard now runs the lease reaper every minute.

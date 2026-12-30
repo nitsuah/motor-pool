@@ -281,3 +281,45 @@ export async function fetchPinned(url, target, { headers = {}, signal } = {}) {
   }
   throw lastError;
 }
+
+// ---- operator-configured 9router -------------------------------------------
+
+/**
+ * Check the 9router endpoint set through NINEROUTER_URL. Off when no API key is
+ * set. The API key is only sent to an address that passed the guard.
+ *
+ * status:
+ *   off             no API key, nothing checked
+ *   ok              URL allowed and the model list answered (see modelAvailable)
+ *   unreachable     URL allowed, but no usable model list
+ *   unresolved      host does not resolve (yet)
+ *   not_allowlisted private address that DASHBOARD_ENDPOINT_ALLOW_HOSTS does not list
+ *   refused         invalid URL, or a metadata/link-local/non-routable address
+ */
+export async function validateNineRouter({ url, apiKey, model }, { lookup, allowList = ENV_ALLOW_LIST, signal } = {}) {
+  if (!String(apiKey || '').trim()) return { status: 'off' };
+  const opts = { signal, ...(lookup && { lookup }) };
+  const target = await resolveEndpointTarget(url, { ...opts, allowList });
+  if (target.error === 'URL host could not be resolved') return { status: 'unresolved', error: target.error };
+  if (target.error) {
+    // Would listing this one host:port be enough? Then only the allowlist is missing.
+    let entry = null;
+    try {
+      const u = new URL(url);
+      entry = `${u.hostname}:${u.port || (u.protocol === 'https:' ? 443 : 80)}`;
+    } catch { /* invalid URL: refused below */ }
+    const listed = entry && await resolveEndpointTarget(url, { ...opts, allowList: parseAllowList(entry) });
+    if (listed && !listed.error) return { status: 'not_allowlisted', error: target.error, allowEntry: entry };
+    return { status: 'refused', error: target.error };
+  }
+  const base = url.replace(/\/+$/, '');
+  try {
+    const res = await fetchPinned(`${base}${base.endsWith('/v1') ? '' : '/v1'}/models`, target,
+      { headers: { Authorization: `Bearer ${apiKey}` }, signal });
+    if (!res.ok) return { status: 'unreachable', error: `HTTP ${res.status}` };
+    const models = ((await res.json())?.data || []).map(m => m?.id).filter(Boolean);
+    return { status: 'ok', models, modelAvailable: models.includes(model) };
+  } catch (err) {
+    return { status: 'unreachable', error: err.message };
+  }
+}
