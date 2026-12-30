@@ -22,6 +22,7 @@ import {
 } from './tracing.js';
 import { createWorkspaceRouter } from './routes/workspace.js';
 import { createTasksRouter } from './routes/tasks.js';
+import { createRunnerRouter } from './routes/runner.js';
 import { createMetricsRouter } from './routes/metrics.js';
 import { createDockerRouter } from './routes/docker.js';
 import { createSessionsRouter } from './routes/sessions.js';
@@ -237,6 +238,7 @@ app.use('/api', createWebhooksRouter({
 
 app.get('/api/me', principalAuth.requireAuth(), whoAmIHandler);
 app.use('/api/admin', createAdminRouter({ service: principalService, logStructured }));
+app.use('/api/runner', createRunnerRouter({ logStructured }));
 app.use('/api/metrics', createMetricsRouter({ sessions, eventBus }));
 
 app.get('/api/experiences', (req, res) => {

@@ -420,6 +420,8 @@
     "post /imps/:id/heartbeat",
     "post /imps/:id/complete",
     "post /imps/:id/fail",
+    "post /imps/:id/hold",
+    "post /imps/:id/release",
     "post /imps/:id/cancel"
    ]
   },
@@ -482,6 +484,21 @@
    "kind": "router",
    "arity": 3,
    "matches": [
+    "/api/runner"
+   ],
+   "routes": [
+    "post /claim",
+    "post /jobs/:id/heartbeat",
+    "post /jobs/:id/complete",
+    "post /jobs/:id/fail",
+    "post /jobs/:id/hold"
+   ]
+  },
+  {
+   "i": 31,
+   "kind": "router",
+   "arity": 3,
+   "matches": [
     "/api/metrics"
    ],
    "routes": [
@@ -492,7 +509,7 @@
    ]
   },
   {
-   "i": 31,
+   "i": 32,
    "kind": "route",
    "arity": 3,
    "path": "/api/experiences",
@@ -502,7 +519,7 @@
    "handlers": 1
   },
   {
-   "i": 32,
+   "i": 33,
    "kind": "router",
    "arity": 3,
    "matches": [
@@ -532,7 +549,7 @@
    ]
   },
   {
-   "i": 33,
+   "i": 34,
    "kind": "router",
    "arity": 3,
    "matches": [
@@ -561,7 +578,7 @@
    ]
   },
   {
-   "i": 34,
+   "i": 35,
    "kind": "router",
    "arity": 3,
    "matches": [
@@ -591,7 +608,7 @@
    ]
   },
   {
-   "i": 35,
+   "i": 36,
    "kind": "router",
    "arity": 3,
    "matches": [
@@ -618,7 +635,7 @@
    ]
   },
   {
-   "i": 36,
+   "i": 37,
    "kind": "router",
    "arity": 3,
    "matches": [
@@ -647,7 +664,7 @@
    ]
   },
   {
-   "i": 37,
+   "i": 38,
    "kind": "router",
    "arity": 3,
    "matches": [
@@ -677,7 +694,7 @@
    ]
   },
   {
-   "i": 38,
+   "i": 39,
    "kind": "router",
    "arity": 3,
    "matches": [
@@ -709,7 +726,7 @@
    ]
   },
   {
-   "i": 39,
+   "i": 40,
    "kind": "router",
    "arity": 3,
    "matches": [
@@ -738,7 +755,7 @@
    ]
   },
   {
-   "i": 40,
+   "i": 41,
    "kind": "route",
    "arity": 3,
    "path": "/api/health",
@@ -748,7 +765,7 @@
    "handlers": 1
   },
   {
-   "i": 41,
+   "i": 42,
    "kind": "router",
    "arity": 3,
    "matches": [
@@ -791,7 +808,7 @@
    ]
   },
   {
-   "i": 42,
+   "i": 43,
    "kind": "route",
    "arity": 3,
    "path": "/",

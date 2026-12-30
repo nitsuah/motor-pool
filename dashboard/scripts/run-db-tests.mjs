@@ -6,7 +6,7 @@ import { spawnSync } from 'node:child_process';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const SUITES = ['job-queue.test.js', 'job-queue-module.test.js', 'job-queue-fencing.test.js'];
+const SUITES = ['job-queue.test.js', 'job-queue-module.test.js', 'job-queue-fencing.test.js', 'imp-runner-api.test.js'];
 
 if (!process.env.DATABASE_URL || process.env.DATABASE_IS_DISPOSABLE !== '1') {
   console.error('test:db needs DATABASE_URL and DATABASE_IS_DISPOSABLE=1: these suites drop tables.');

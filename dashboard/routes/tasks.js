@@ -367,6 +367,35 @@ export function createTasksRouter({ tasks, sessions, eventBus, logStructured, no
     }
   });
 
+  router.post('/imps/:id/hold', express.json(), async (req, res) => {
+    const queue = getJobQueue(req);
+    if (!queue) return res.status(401).json({ success: false, error: 'Principal not found' });
+
+    const reason = typeof req.body?.reason === 'string' ? req.body.reason.slice(0, 500) : null;
+    try {
+      const ok = await queue.ownerHold(req.params.id, reason);
+      if (!ok) return res.status(403).json({ success: false, error: 'Cannot hold (not owner or not holdable)' });
+      res.json({ success: true, job: await queue.get(req.params.id) });
+    } catch (err) {
+      logStructured?.('error', 'imp_hold_failed', { error: err.message });
+      res.status(500).json({ success: false, error: 'Failed to hold job' });
+    }
+  });
+
+  router.post('/imps/:id/release', async (req, res) => {
+    const queue = getJobQueue(req);
+    if (!queue) return res.status(401).json({ success: false, error: 'Principal not found' });
+
+    try {
+      const ok = await queue.release(req.params.id);
+      if (!ok) return res.status(403).json({ success: false, error: 'Cannot release (not owner or not held)' });
+      res.json({ success: true, job: await queue.get(req.params.id) });
+    } catch (err) {
+      logStructured?.('error', 'imp_release_failed', { error: err.message });
+      res.status(500).json({ success: false, error: 'Failed to release job' });
+    }
+  });
+
   router.post('/imps/:id/cancel', async (req, res) => {
     const queue = getJobQueue(req);
     if (!queue) return res.status(401).json({ success: false, error: 'Principal not found' });

@@ -1,13 +1,24 @@
 import { getPool } from '../persistence.js';
 import {
   claimNextJob, heartbeatJob, completeJob, failJob,
-  cancelJob, reapStaleJobs, getJob, listJobs
+  cancelJob, reapStaleJobs, getJob, listJobs,
+  claimRunnerJob, holdJob, releaseJob
 } from '../persistence.js';
 
 export function createJobQueue({ principalId, workerId, leaseSeconds = 300, pollIntervalMs = 5000 }) {
   return {
     // Claim next pending job for this principal
     async claim() { return claimNextJob(principalId, workerId, leaseSeconds); },
+
+    // Runner claim: any owner's imp job in the tenant
+    async claimForRunner(tenant) { return claimRunnerJob(tenant, workerId, leaseSeconds); },
+
+    // Park this worker's own claim (fenced like complete/fail)
+    async hold(jobId, attempt, reason) { return holdJob(jobId, { workerId, attempt }, reason); },
+
+    // Owner controls
+    async ownerHold(jobId, reason) { return holdJob(jobId, { principalId }, reason); },
+    async release(jobId) { return releaseJob(jobId, principalId); },
 
     // Heartbeat to extend lease
     async heartbeat(jobId, attempt) { return heartbeatJob(jobId, workerId, attempt, leaseSeconds); },
