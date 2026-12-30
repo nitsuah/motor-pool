@@ -3,7 +3,7 @@
 // wall-clock limit and an abort signal (lost claim or shutdown).
 import { spawn } from 'node:child_process';
 import { createWriteStream } from 'node:fs';
-import { killAgentProcesses } from './proc.mjs';
+import { killAgentProcesses, settleAfterExit } from './proc.mjs';
 import { HoldError } from './workspace.mjs';
 
 export const DEFAULT_TOOLS = [
@@ -68,9 +68,8 @@ export function runAgent({ command, args, cwd, env, input, logFile, timeoutMs, s
       done();
       reject(err.code === 'ENOENT' ? new HoldError(`agent command "${command}" is not installed`) : err);
     });
-    // Kill what the agent left running as soon as it exits: a descendant that holds
-    // an output pipe would otherwise keep `close` from ever firing.
-    child.on('exit', () => { killGroup('SIGKILL'); void killAgentProcesses(agent); });
+    child.on('exit', () => killGroup('SIGKILL')); // anything the agent left running
+    settleAfterExit(child, agent);
     child.on('close', (code) => {
       done();
       let result = null;

@@ -13,6 +13,19 @@ export function killAgentProcesses(agent) {
   return new Promise((resolve) => execFile('/bin/sh', ['-c', 'kill -s KILL -- -1'], agent, () => resolve()));
 }
 
+/**
+ * A descendant that left the process group can hold the output pipes open past
+ * the child's exit. Kill what the agent uid left, then stop waiting for them so
+ * `close` always fires.
+ */
+export function settleAfterExit(child, agent, graceMs = 2000) {
+  child.on('exit', async () => {
+    await killAgentProcesses(agent);
+    const timer = setTimeout(() => { child.stdout?.destroy(); child.stderr?.destroy(); }, graceMs);
+    child.once('close', () => clearTimeout(timer));
+  });
+}
+
 /** Resolves with trimmed stdout, or '' when stdout goes to `file`. */
 export function run(command, args, { cwd, env, signal, timeoutMs = 600_000, agent, file } = {}) {
   return new Promise((resolve, reject) => {
@@ -34,8 +47,7 @@ export function run(command, args, { cwd, env, signal, timeoutMs = 600_000, agen
     const onAbort = () => kill('cancelled');
     signal?.addEventListener('abort', onAbort, { once: true });
     child.on('error', (err) => { failure = err; });
-    // A descendant that left the group can hold the pipes open past the exit.
-    child.on('exit', () => { void killAgentProcesses(agent); });
+    settleAfterExit(child, agent);
     child.on('close', (code) => {
       clearTimeout(timer);
       signal?.removeEventListener('abort', onAbort);

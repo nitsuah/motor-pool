@@ -26,7 +26,8 @@ export function loadConfig(env = process.env) {
     apiKey: String(env.NINEROUTER_API_KEY || '').trim(),
     command: 'claude',
     routerUrl: router,
-    dockerCommand: env.DOCKER_HOST ? 'docker' : null,
+    // Cleanup removes every container, so only ever on the tcp sidecar, never a host socket.
+    dockerCommand: String(env.DOCKER_HOST || '').startsWith('tcp://') ? 'docker' : null,
     agentUid: 10001, // the `agent` user in the Dockerfile
     agentGid: 10001,
     args: claudeArgs({ model: env.IMP_MODEL || env.NINEROUTER_MODEL || 'MAX', maxCostUsd: num(env.IMP_MAX_COST_USD, 5) }),
@@ -139,6 +140,12 @@ export async function runJob({ job, leaseSeconds, config, api, log, shutdown }) 
 
 export async function runLoop({ config, api, log, shutdown }) {
   while (!shutdown.aborted) {
+    // Idle rather than claim a job whose API key could not be sent safely.
+    if (config.routerUrl && !(await safeRouterUrl(config.routerUrl, config.lookup).catch(() => null))) {
+      log('warn', 'router_refused', { reason: 'NINEROUTER_URL does not resolve, or is plain http to a public host. Use https.' });
+      await sleep(config.pollMs, shutdown);
+      continue;
+    }
     // Nothing new is claimed while an earlier job's containers may still be running.
     try {
       await cleanSidecar(config.dockerCommand);

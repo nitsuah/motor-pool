@@ -5,7 +5,8 @@ import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
-import { agentEnv } from '../agent.mjs';
+import { agentEnv, runAgent } from '../agent.mjs';
+import { run as runProc } from '../proc.mjs';
 import { safeRouterUrl } from '../router.mjs';
 import { cleanSidecar } from '../sidecar.mjs';
 import { loadConfig, runJob, runLoop } from '../runner.mjs';
@@ -239,4 +240,40 @@ test('containers, volumes and networks left in the sidecar are removed', async (
   await cleanSidecar(fake);
   assert.deepEqual(readFileSync(log, 'utf8').trim().split('\n'),
     ['ps -aq', 'rm -f -v abc123', 'volume prune -af', 'network prune -f']);
+});
+
+// No agent uid here, so nothing can kill the descendant that left the process group.
+const HOLDS_PIPES = `require('node:child_process').spawn('sleep', ['30'], { detached: true, stdio: 'inherit' }).unref();`;
+
+test('a finished agent settles even if the pipes stay open', { timeout: 10_000 }, async () => {
+  const result = await runAgent({
+    command: process.execPath, args: ['-e', HOLDS_PIPES], cwd: root, env: process.env,
+    input: '', logFile: join(root, 'held.jsonl'), timeoutMs: 60_000,
+  });
+  assert.equal(result.code, 0);
+});
+
+test('a finished subprocess settles even if the pipes stay open', { timeout: 10_000 }, async () => {
+  assert.equal(await runProc(process.execPath, ['-e', `${HOLDS_PIPES} console.log('ok')`]), 'ok');
+});
+
+test('only a tcp Docker sidecar is ever emptied', () => {
+  assert.equal(loadConfig({ DOCKER_HOST: 'tcp://imp-docker:2375' }).dockerCommand, 'docker');
+  for (const host of ['unix:///var/run/docker.sock', 'npipe:////./pipe/docker_engine', '']) {
+    assert.equal(loadConfig({ DOCKER_HOST: host }).dockerCommand, null, host);
+  }
+});
+
+test('the runner stays idle while the router is plain http on a public host', async () => {
+  const shutdown = new AbortController();
+  const events = [];
+  let claims = 0;
+  setTimeout(() => shutdown.abort(), 200);
+  await runLoop({
+    config: { routerUrl: 'http://router.example', lookup: async () => [{ address: '93.184.216.34', family: 4 }], pollMs: 20 },
+    shutdown: shutdown.signal, api: async () => { claims += 1; return { status: 200, body: {} }; },
+    log: (level, event) => events.push(event),
+  });
+  assert.equal(claims, 0);
+  assert.ok(events.includes('router_refused'));
 });
