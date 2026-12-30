@@ -115,14 +115,14 @@ services:
   # API style: OpenAI-compatible (/v1/chat/completions, /v1/models)
   # No container needed — Docker Desktop exposes this automatically.
 
-  # OpenLLM (BentoML) — second OpenAI-compatible endpoint, for custom or
-  # fine-tuned HuggingFace models that don't fit Ollama's Modelfile pattern.
-  # Opt-in: set OPENLLM_MODEL and enable the `openllm` profile.
-  # Enable with: OPENLLM_ENABLED=true OPENLLM_MODEL=<hf-repo-id> docker compose --profile openllm up -d llm_openllm
-  # Port: 8082 (host) → 3000 (container)
+
+  # Custom-model endpoint: llama.cpp server, CPU only. Opt-in: set OPENLLM_MODEL to
+  # a HuggingFace GGUF repo and OPENLLM_ENABLED=true, then
+  #   docker compose --profile openllm up -d llm_openllm
+  # The service, profile and variable names predate llama.cpp and are kept.
   llm_openllm:
     build:
-      context: ../tools/llm-openllm
+      context: ../tools/llm-llamacpp
       dockerfile: Dockerfile
     container_name: llm_openllm
     restart: unless-stopped
@@ -133,8 +133,12 @@ services:
     environment:
       - OPENLLM_MODEL=${OPENLLM_MODEL:-}
       - PORT=3000
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     volumes:
-      - openllm_data:/home/app/.cache
+      - llamacpp_data:/models
     depends_on:
       volume-init:
         condition: service_completed_successfully
@@ -413,7 +417,7 @@ services:
       - agent_endpoint_data:/volumes/agent_endpoint_data
       - agent_session_data:/volumes/agent_session_data
       - website_output:/volumes/website_output
-      - openllm_data:/volumes/openllm_data
+      - llamacpp_data:/volumes/llamacpp_data
     network_mode: none
     restart: "no"
 
@@ -505,6 +509,7 @@ services:
     profiles:
       - imps
     # Root only to start the agent under its own uid and clean up after it.
+    user: "0:0"
     cap_drop:
       - ALL
     cap_add:
@@ -801,6 +806,7 @@ services:
     profiles:
       - test
     network_mode: none
+    user: "0:0"
     cap_drop:
       - ALL
     cap_add:
@@ -826,7 +832,7 @@ services:
 volumes:
   agent_db_data:
   ollama_data:  # Local Ollama model storage (llama2, etc.)
-  openllm_data:  # OpenLLM/HuggingFace + BentoML model cache
+  llamacpp_data:  # GGUF models downloaded by the llama.cpp sidecar
   nemoclaw_data:
   website_output:  # Persistent storage for generated client sites and pitch materials
   agent_endpoint_data:  # Encrypted custom endpoint store (survives restarts)

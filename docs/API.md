@@ -1468,7 +1468,7 @@ poll `/api/models/pull-status` for progress.
 - **Ollama (`primary`)**: uses the Ollama `/api/pull` streaming endpoint.
 - **Docker Model Runner (`docker_runner`, `glm_flash`)**: runs `docker model pull`.
   Requires `AGENT_BOARD_ENABLE_DOCKER_CONTROL=true`.
-- **OpenLLM / custom**: not supported (model is fixed at container build time).
+- **llama.cpp (`openllm`) / custom**: not supported (llama.cpp loads `OPENLLM_MODEL` when the container starts).
 
 **Request body**
 ```json

@@ -30,7 +30,7 @@ Critical path: service lifecycle UI → auth gate (+ interim exec-route token) �
 - [ ] **Cross-vendor, runtime-aware GPU profile** ([#117](https://github.com/nitsuah/motor-pool/issues/117)): detect NVIDIA/AMD host devices, then separately verify the accelerator Ollama can access through its active runtime before choosing a GPU model tier; retain CPU fallback when access is not confirmed.
 - [ ] **Named pub/sub event channels — validation** *(carried from 2026 Q3)*: the topic-based mechanism is implemented; close once two agents exchange events in a documented demo path (`TASKS.md` → "Validate cross-agent event bus behavior").
 - [ ] `[deferred/P3]` **Unblock NemoClaw sandbox container** *(carried from 2026 Q2)* — Ollama is the active local runtime; revisit only if NemoClaw becomes relevant.
-- [ ] `[deferred/P3]` **Replace OpenLLM endpoint** *(carried from 2026 Q2)* — CPU-incompatible with the current workflow; `OPENLLM_ENABLED=false` stays.
+- [x] **Replace OpenLLM endpoint** *(carried from 2026 Q2)* — llama.cpp server on CPU (#459).
 
 ## 2027 Q2 - Blackboard Showcase & MCP Ecosystem (Planned)
 

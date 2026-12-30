@@ -56,7 +56,7 @@
 - **Model Node** - `scripts/model-node.ps1` runs only a local model on a spare GPU machine, behind a token gate, for another machine's 9router. Models by video memory are in `config/device-profiles.json` (`model_nodes`).
 - **Device Profile System** - `scripts/detect-profile.ps1` recommends a tier from NVIDIA VRAM reported by `nvidia-smi` plus system RAM; `DEVICE_PROFILE` selects the runtime's model defaults. It does not yet detect AMD accelerators or verify that Docker can access a detected GPU ([#117](https://github.com/nitsuah/motor-pool/issues/117)).
 - **bb-mcp Opt-In Integration** - `BB_MCP_ENABLED` compose profile flag gates the bb-mcp service; dashboard API hides Blackboard connectors and proxy routes when disabled, keeping the default footprint minimal.
-- **OpenLLM Opt-In Endpoint** - `openllm` compose profile adds a second OpenAI-compatible endpoint (port 8082) for custom/fine-tuned HuggingFace models via BentoML, registered alongside Ollama and Docker Model Runner; gated by `OPENLLM_ENABLED`.
+- **llama.cpp Opt-In Endpoint** - `openllm` compose profile adds a second OpenAI-compatible endpoint (port 8082) for GGUF models on CPU via llama.cpp server, registered alongside Ollama and Docker Model Runner; gated by `OPENLLM_ENABLED`.
 - **Validated Production Deployment Path** - Documented in `docs/DEPLOYMENT.md`.
 - **Content-gen Without the Docker Socket** - `tool-content-gen` is a `tools`-profile sidecar that calls the host MoneyPrinterTurbo API via `MPT_API_URL` instead of mounting `/var/run/docker.sock`.
 - **CI Unit-Test Gate + Coverage Artifact** - `npm run test:unit` runs in `.github/workflows/ci.yml` before the image build; the lcov report is uploaded as a workflow artifact. Coverage ≥80% statements (see `docs/METRICS.md`).
