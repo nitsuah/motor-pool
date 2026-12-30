@@ -96,12 +96,17 @@ export async function configureNineRouter({ config = LLM_CONFIG.ninerouter, log 
   );
   if (result.status === 'off') return result;
   if (result.status === 'refused') {
+    config.disabled = true;
     config.url = '';
     config.apiKey = '';
     log('error', 'ninerouter_disabled', { error: result.error, hint: 'Fix NINEROUTER_URL.' });
   } else if (result.status === 'not_allowlisted') {
     log('warn', 'ninerouter_not_allowlisted', {
       hint: `Add ${result.allowEntry} to DASHBOARD_ENDPOINT_ALLOW_HOSTS to validate it and list its models.`,
+    });
+  } else if (result.status === 'insecure') {
+    log('warn', 'ninerouter_insecure_url', {
+      hint: 'NINEROUTER_URL is plain http to a public host, so the check did not send the API key. Use https.',
     });
   } else if (result.status === 'ok' && result.modelAvailable) {
     log('info', 'ninerouter_ready', { model: config.defaultModel });

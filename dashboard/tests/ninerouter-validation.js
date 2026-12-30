@@ -3,9 +3,14 @@
  * which URLs may be used, and a refused one turns the endpoint off.
  */
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { parseAllowList, validateNineRouter } from '../modules/endpoint-guard.js';
-import { configureNineRouter } from '../modules/llm-config.js';
+import { configureNineRouter, LLM_CONFIG } from '../modules/llm-config.js';
+import { resolveEndpointUrl } from '../modules/server/llm-resolution.js';
 
 const seen = [];
 const router = http.createServer((req, res) => {
@@ -57,6 +62,38 @@ try {
     assert.deepEqual(events, ['ninerouter_disabled']);
   }
   assert.equal(seen.length, before, 'refused URLs never reach the test router');
+
+  // The refused entry reports itself unavailable instead of using the primary URL.
+  LLM_CONFIG.ninerouter.url = 'http://169.254.169.254';
+  LLM_CONFIG.ninerouter.apiKey = 'k';
+  await configureNineRouter({ allowList: none });
+  await assert.rejects(resolveEndpointUrl('ninerouter'), /unavailable/);
+
+  let lookups = 0;
+  const flaky = async () => {
+    if (lookups++) throw new Error('EAI_AGAIN');
+    return [{ address: '172.17.0.1', family: 4 }];
+  };
+  assert.equal((await validateNineRouter({ url: hostUrl, apiKey: 'k' }, { allowList: none, lookup: flaky })).status, 'unresolved');
+
+  const publicHost = async () => [{ address: '93.184.216.34', family: 4 }];
+  const insecure = await validateNineRouter({ url: 'http://router.example.com', apiKey: 'k' }, { allowList: none, lookup: publicHost });
+  assert.deepEqual(insecure, { status: 'insecure' });
+
+  // An allowlist that only exists in .env still applies when the guard is
+  // imported before dotenv has run (llm-config imports it that way).
+  const dir = mkdtempSync(join(tmpdir(), 'allow-env-'));
+  writeFileSync(join(dir, '.env'), 'DASHBOARD_ENDPOINT_ALLOW_HOSTS=10.1.2.3:11434\n');
+  const modules = new URL('../modules/', import.meta.url);
+  const script = `
+    await import(${JSON.stringify(new URL('llm-config.js', modules).href)});
+    const { validateEndpointUrl } = await import(${JSON.stringify(new URL('endpoint-guard.js', modules).href)});
+    process.stdout.write('\\nresult=' + await validateEndpointUrl('http://10.1.2.3:11434'));`;
+  const env = { ...process.env };
+  delete env.DASHBOARD_ENDPOINT_ALLOW_HOSTS;
+  const out = execFileSync(process.execPath, ['--input-type=module', '-e', script], { cwd: dir, env, encoding: 'utf8' });
+  rmSync(dir, { recursive: true, force: true });
+  assert.match(out, /result=null/);
 
   const config = { url, apiKey: 'k', defaultModel: 'other' };
   const events = [];
