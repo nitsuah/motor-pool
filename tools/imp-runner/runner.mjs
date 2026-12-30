@@ -28,8 +28,10 @@ export function loadConfig(env = process.env) {
     routerUrl: router,
     // Cleanup removes every container, so only ever on the tcp sidecar, never a host socket.
     dockerCommand: String(env.DOCKER_HOST || '').startsWith('tcp://') ? 'docker' : null,
-    agentUid: 10001, // the `agent` user in the Dockerfile
-    agentGid: 10001,
+    // The image's `node` user. Same uid as the rootless daemon in imp-docker, so
+    // the agent's containers can write the clone they mount.
+    agentUid: 1000,
+    agentGid: 1000,
     args: claudeArgs({ model: env.IMP_MODEL || env.NINEROUTER_MODEL || 'MAX', maxCostUsd: num(env.IMP_MAX_COST_USD, 5) }),
     env: agentEnv({ ...env, ANTHROPIC_BASE_URL: router, ANTHROPIC_API_KEY: env.NINEROUTER_API_KEY }),
     timeoutMs: num(env.IMP_MAX_MINUTES, 30) * 60_000,

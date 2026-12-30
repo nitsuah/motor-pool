@@ -30,7 +30,7 @@ async function run(script, { payload = { repo: 'demo', brief: 'do it' }, respond
   const job = { id: `imp-${++n}`, attempts: 2, payload };
   const config = {
     repos: new Map([['demo', source], ...repos]), command: process.execPath, args: ['-e', script],
-    ...(SEPARATE && { agentUid: 10001, agentGid: 10001 }),
+    ...(SEPARATE && { agentUid: 1000, agentGid: 1000 }),
     env: { PATH: process.env.PATH, HOME: root }, timeoutMs, heartbeatMs: 50,
     reposDir: join(root, 'repos'), workDir: join(root, 'work'), runsDir: join(root, 'runs'), routerUrl: 'http://127.0.0.1:9', ...extra,
   };
@@ -121,7 +121,7 @@ test('the agent cannot read the runner token or signal the runner, and leaves no
       console.log(JSON.stringify({ type: 'result', result: JSON.stringify(out) }));`;
     const { final } = await run(probe);
     const out = JSON.parse(final.result.summary);
-    assert.equal(out.uid, 10001);
+    assert.equal(out.uid, 1000);
     assert.equal(out.envparent, 'EACCES');
     assert.equal(out.env1, 'EACCES');
     assert.equal(out.signal, 'EPERM');
