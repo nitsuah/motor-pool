@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { agentEnv, claudeArgs, runAgent } from './agent.mjs';
 import { killAgentProcesses } from './proc.mjs';
-import { plaintextToPublic } from './router.mjs';
+import { safeRouterUrl } from './router.mjs';
 import { cleanSidecar } from './sidecar.mjs';
 import { collectBranch, HoldError, parseRepos, prepareWorktree, removeWorktree } from './workspace.mjs';
 
@@ -99,16 +99,14 @@ export async function runJob({ job, leaseSeconds, config, api, log, shutdown }) 
   try {
     const brief = job.payload?.brief;
     if (typeof brief !== 'string' || !brief.trim()) throw new HoldError('payload.brief is required');
-    if (await plaintextToPublic(config.routerUrl, config.lookup)) {
-      throw new HoldError('NINEROUTER_URL is plain http to a public host; the API key is not sent. Use https.');
-    }
-    await cleanUp(); // leftovers of a run that did not get to its own cleanup
+    const routerUrl = await safeRouterUrl(config.routerUrl, config.lookup);
+    if (!routerUrl) throw new HoldError('NINEROUTER_URL is plain http to a public host; the API key is not sent. Use https.');
     tree = await prepareWorktree({ repos: config.repos, reposDir: config.reposDir, workDir: config.workDir, job, agent, signal });
     await mkdir(config.runsDir, { recursive: true, mode: 0o700 });
     const run = await runAgent({
       command: config.command, args: config.args, cwd: tree.dir, input: brief, agent,
       env: {
-        ...config.env, HOME: tree.home, TMPDIR: tree.home,
+        ...config.env, ANTHROPIC_BASE_URL: routerUrl, HOME: tree.home, TMPDIR: tree.home,
         GIT_AUTHOR_NAME: '9router imp', GIT_AUTHOR_EMAIL: 'noreply@anthropic.com',
         GIT_COMMITTER_NAME: '9router imp', GIT_COMMITTER_EMAIL: 'noreply@anthropic.com',
       },
@@ -141,6 +139,14 @@ export async function runJob({ job, leaseSeconds, config, api, log, shutdown }) 
 
 export async function runLoop({ config, api, log, shutdown }) {
   while (!shutdown.aborted) {
+    // Nothing new is claimed while an earlier job's containers may still be running.
+    try {
+      await cleanSidecar(config.dockerCommand);
+    } catch (err) {
+      log('warn', 'sidecar_cleanup_failed', { error: err.message });
+      await sleep(config.pollMs, shutdown);
+      continue;
+    }
     let claimed = null;
     try {
       const res = await api('/claim');

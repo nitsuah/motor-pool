@@ -6,9 +6,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { agentEnv } from '../agent.mjs';
-import { plaintextToPublic } from '../router.mjs';
+import { safeRouterUrl } from '../router.mjs';
 import { cleanSidecar } from '../sidecar.mjs';
-import { loadConfig, runJob } from '../runner.mjs';
+import { loadConfig, runJob, runLoop } from '../runner.mjs';
 import { parseRepos } from '../workspace.mjs';
 
 const root = mkdtempSync(join(tmpdir(), 'imp-runner-'));
@@ -31,7 +31,7 @@ async function run(script, { payload = { repo: 'demo', brief: 'do it' }, respond
     repos: new Map([['demo', source], ...repos]), command: process.execPath, args: ['-e', script],
     ...(SEPARATE && { agentUid: 10001, agentGid: 10001 }),
     env: { PATH: process.env.PATH, HOME: root }, timeoutMs, heartbeatMs: 50,
-    reposDir: join(root, 'repos'), workDir: join(root, 'work'), runsDir: join(root, 'runs'), ...extra,
+    reposDir: join(root, 'repos'), workDir: join(root, 'work'), runsDir: join(root, 'runs'), routerUrl: 'http://127.0.0.1:9', ...extra,
   };
   const api = async (path, body) => {
     calls.push({ action: path.split('/').pop(), ...body });
@@ -202,15 +202,34 @@ test('preparing the clone stops when the claim is lost', async () => {
 });
 
 test('the API key is not sent over plain http to a public host', async () => {
-  const at = (address) => async () => [{ address, family: address.includes(':') ? 6 : 4 }];
-  assert.equal(await plaintextToPublic('http://router.example', at('93.184.216.34')), true);
-  assert.equal(await plaintextToPublic('https://router.example', at('93.184.216.34')), false);
-  for (const address of ['127.0.0.1', '10.1.2.3', '172.17.0.1', '192.168.1.2', '::1', 'fd00::1']) {
-    assert.equal(await plaintextToPublic('http://host.docker.internal:20128', at(address)), false, address);
+  const at = (...addresses) => async () => addresses.map(address => ({ address, family: address.includes(':') ? 6 : 4 }));
+  const publicHost = at('93.184.216.34');
+  assert.equal(await safeRouterUrl('http://router.example', publicHost), null);
+  assert.equal(await safeRouterUrl('HTTP://router.example', publicHost), null);
+  assert.equal(await safeRouterUrl('http://router.example', at('10.0.0.1', '93.184.216.34')), null);
+  assert.equal(await safeRouterUrl('http://93.184.216.34', publicHost), null);
+  assert.equal(await safeRouterUrl('https://router.example', publicHost), 'https://router.example');
+  // The agent connects to the address that was checked, not to the name.
+  for (const [address, host] of [['127.0.0.1', '127.0.0.1'], ['172.17.0.1', '172.17.0.1'], ['fd00::1', '[fd00::1]']]) {
+    assert.equal(await safeRouterUrl('http://host.docker.internal:20128', at(address)), `http://${host}:20128`);
   }
-  const { outcome, final } = await run(COMMIT, { routerUrl: 'http://router.example', lookup: at('93.184.216.34') });
+  const { outcome, final } = await run(COMMIT, { routerUrl: 'HTTP://router.example', lookup: publicHost });
   assert.equal(outcome, 'held');
   assert.match(final.reason, /plain http/);
+});
+
+test('no job is claimed while the sidecar cannot be emptied', async () => {
+  const shutdown = new AbortController();
+  const warned = [];
+  let claims = 0;
+  setTimeout(() => shutdown.abort(), 200);
+  await runLoop({
+    config: { dockerCommand: '/bin/false', pollMs: 20 }, shutdown: shutdown.signal,
+    api: async () => { claims += 1; return { status: 200, body: {} }; },
+    log: (level, event) => warned.push(event),
+  });
+  assert.equal(claims, 0);
+  assert.ok(warned.includes('sidecar_cleanup_failed'));
 });
 
 test('containers, volumes and networks left in the sidecar are removed', async () => {
