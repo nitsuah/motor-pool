@@ -418,6 +418,74 @@ async function failJob(jobId, workerId, attempt, error) {
   return { requeued, attempts: job.attempts, maxAttempts: job.max_attempts };
 }
 
+// Runners claim on behalf of every owner in their tenant; the fencing token works
+// the same way as for claimNextJob.
+async function claimRunnerJob(tenant, workerId, leaseSeconds = 300) {
+  if (!enabled || !pool) return null;
+  const now = new Date();
+  const result = await pool.query(
+    `WITH claimed AS (
+       UPDATE jobs
+          SET status = 'claimed', claimed_by = $2, lease_expires_at = $3, updated_at = $4, attempts = attempts + 1
+        WHERE id = (
+          SELECT j.id FROM jobs j
+            JOIN principals p ON p.id = j.principal_id
+           WHERE p.tenant = $1 AND p.disabled_at IS NULL AND j.type = 'imp'
+             AND j.status = 'pending' AND j.attempts < j.max_attempts
+           ORDER BY j.created_at
+           FOR UPDATE OF j SKIP LOCKED
+           LIMIT 1
+        )
+        RETURNING id, principal_id, type, payload, status, attempts, max_attempts, lease_expires_at, claimed_by
+     ), logged AS (
+       INSERT INTO job_events (job_id, event_type, actor, metadata)
+       SELECT id, 'claimed', $2, '{}' FROM claimed
+     )
+     SELECT * FROM claimed`,
+    [tenant, workerId, new Date(now.getTime() + leaseSeconds * 1000), now]
+  );
+  return result.rows[0] || null;
+}
+
+// A held job is parked: it cannot be claimed or reaped until its owner releases it.
+// A runner holds only its own live claim; an owner holds a pending or claimed job.
+async function holdJob(jobId, { workerId, attempt, principalId }, reason = null) {
+  if (!enabled || !pool) return false;
+  const byRunner = workerId !== undefined;
+  const result = await pool.query(
+    `WITH held AS (
+       UPDATE jobs
+          SET status = 'held', error = $2, claimed_by = NULL, lease_expires_at = NULL, updated_at = now()
+        WHERE id = $1 AND ${byRunner
+    ? "claimed_by = $3 AND attempts = $4 AND status = 'claimed'"
+    : "principal_id = $3 AND status IN ('pending', 'claimed')"}
+        RETURNING id
+     )
+     INSERT INTO job_events (job_id, event_type, actor, metadata)
+     SELECT id, 'held', $3, jsonb_build_object('reason', $2::text) FROM held`,
+    byRunner ? [jobId, reason, workerId, attempt] : [jobId, reason, principalId]
+  );
+  return result.rowCount > 0;
+}
+
+// Attempts is the fencing token and never goes down; a release raises the cap
+// instead, so a released job always has at least one claim left.
+async function releaseJob(jobId, principalId) {
+  if (!enabled || !pool) return false;
+  const result = await pool.query(
+    `WITH released AS (
+       UPDATE jobs
+          SET status = 'pending', error = NULL, max_attempts = GREATEST(max_attempts, attempts + 1), updated_at = now()
+        WHERE id = $1 AND principal_id = $2 AND status = 'held'
+        RETURNING id
+     )
+     INSERT INTO job_events (job_id, event_type, actor, metadata)
+     SELECT id, 'released', $2, '{}' FROM released`,
+    [jobId, principalId]
+  );
+  return result.rowCount > 0;
+}
+
 async function cancelJob(jobId, principalId) {
   if (!enabled || !pool) return false;
   const now = new Date();
@@ -428,7 +496,7 @@ async function cancelJob(jobId, principalId) {
            completed_at = $3
      WHERE id = $1
        AND principal_id = $2
-       AND status IN ('pending', 'claimed', 'running')
+       AND status IN ('pending', 'claimed', 'running', 'held')
      RETURNING id`,
     [jobId, principalId, now]
   );
@@ -503,6 +571,9 @@ export {
   markSessionEnded,
   persistEvent,
   upsertSessionContext,
+  claimRunnerJob,
+  holdJob,
+  releaseJob,
   claimNextJob,
   heartbeatJob,
   completeJob,

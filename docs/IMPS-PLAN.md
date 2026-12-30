@@ -109,6 +109,8 @@ Per job:
 
 **Commit trailer:** `Co-Authored-By: 9router imp <noreply@anthropic.com>`. The runner rejects pushes whose commits lack it.
 
+> **As built (#418).** The runner lives in `tools/imp-runner` and uses `/api/runner/claim` and `/api/runner/jobs/:id/{heartbeat,complete,fail,hold}`, fenced by the claim's `attempt`. A hold parks the job as `held` until its owner releases it; `attempts` never goes down, so a release raises `max_attempts` instead. Repos come from `IMP_REPOS`. The runner stops at a local `imp/<job>-<attempt>` branch in the mirror: stream events, the pre-push gate and push/PR are not built. The agent runs as the same user as the runner, so it could read the runner token from the process environment; give the runner its own `runner` principal and only feed it briefs you trust until the agent gets its own user.
+
 ## Guardrails
 
 - **At enqueue:**

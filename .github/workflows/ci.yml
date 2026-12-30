@@ -63,6 +63,8 @@ jobs:
         run: docker compose --env-file .env -f config/docker-compose.yml --profile test run --build --rm db-test
       - name: Run exec-worker tests
         run: docker compose --env-file .env -f config/docker-compose.yml --profile test run --build --rm exec-worker-test
+      - name: Run imp-runner tests
+        run: docker compose --env-file .env -f config/docker-compose.yml --profile test run --build --rm imp-runner-test
       - name: Run SSRF regression tests
         run: docker compose --env-file .env -f config/docker-compose.yml --profile test run --rm test npm run test:ssrf
       - name: Upload coverage report
