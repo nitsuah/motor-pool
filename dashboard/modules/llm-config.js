@@ -1,5 +1,6 @@
 import dotenv from 'dotenv';
 import { loadEndpoints } from './endpoint-store.js';
+import { validateNineRouter } from './endpoint-guard.js';
 import { readFileSync } from 'fs';
 import { fileURLToPath } from 'url';
 dotenv.config();
@@ -81,6 +82,43 @@ export const LLM_CONFIG = {
     apiKey: process.env.NINEROUTER_API_KEY || '',
   },
 };
+
+/**
+ * Validate the built-in 9router entry and update it from the result. A refused
+ * URL turns the endpoint off so neither chat nor the API key can reach it.
+ * A private address that is not allowlisted is reported only: the URL is the
+ * operator's own setting and chat through it keeps working.
+ */
+export async function configureNineRouter({ config = LLM_CONFIG.ninerouter, log = () => {}, ...guardOptions } = {}) {
+  const result = await validateNineRouter(
+    { url: config.url, apiKey: config.apiKey, model: config.defaultModel },
+    { signal: AbortSignal.timeout(5000), ...guardOptions },
+  );
+  if (result.status === 'off') return result;
+  if (result.status === 'refused') {
+    config.disabled = true;
+    config.url = '';
+    config.apiKey = '';
+    log('error', 'ninerouter_disabled', { error: result.error, hint: 'Fix NINEROUTER_URL.' });
+  } else if (result.status === 'not_allowlisted') {
+    log('warn', 'ninerouter_not_allowlisted', {
+      hint: `Add ${result.allowEntry} to DASHBOARD_ENDPOINT_ALLOW_HOSTS to validate it and list its models.`,
+    });
+  } else if (result.status === 'insecure') {
+    log('warn', 'ninerouter_insecure_url', {
+      hint: 'NINEROUTER_URL is plain http to a public host, so the check did not send the API key. Use https.',
+    });
+  } else if (result.status === 'ok' && result.modelAvailable) {
+    log('info', 'ninerouter_ready', { model: config.defaultModel });
+  } else if (result.status === 'ok') {
+    log('warn', 'ninerouter_model_missing', {
+      model: config.defaultModel, available: result.models.slice(0, 20), hint: 'Set NINEROUTER_MODEL to one of these.',
+    });
+  } else {
+    log('warn', 'ninerouter_unreachable', { error: result.error });
+  }
+  return result;
+}
 
 // ── Custom endpoint registry ──────────────────────────────────────────────────
 function applyCustomEndpoint(ep) {

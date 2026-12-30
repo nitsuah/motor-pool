@@ -105,6 +105,10 @@ export function createSessionsRouter(deps) {
       return res.status(401).json({ success: false, error: 'Principal authentication required' });
     }
 
+    if (LLM_CONFIG[endpoint]?.disabled) {
+      return res.status(503).json({ success: false, error: 'Endpoint is unavailable' });
+    }
+
     const sessionId = `sess_${Date.now()}_${randomBytes(5).toString('hex')}`;
     const resolvedLlmUrl = await resolveEndpointUrl(endpoint);
     // Superadmins may create sessions on behalf of another principal for
@@ -234,6 +238,10 @@ export function createSessionsRouter(deps) {
     }
     if (PUBLIC_DEMO_MODE && endpoint !== 'primary') {
       return res.status(403).json({ success: false, error: 'Public demo mode only allows the primary endpoint' });
+    }
+
+    if (LLM_CONFIG[endpoint]?.disabled) {
+      return res.status(503).json({ success: false, error: 'Endpoint is unavailable' });
     }
 
     const prevEndpoint = session.endpoint;

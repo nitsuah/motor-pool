@@ -5,7 +5,7 @@ import { flushSessionSnapshot } from '../session-snapshot.js';
 import { shutdown as shutdownTracing } from '../../tracing.js';
 import { createUpgradeVerifier } from '../origin-guard.js';
 import { attachEventWebSocketServer, eventBus } from '../event-bus.js';
-import { isTruthyEnv, LLM_CONFIG, NEMOCLAW_URL, BB_MCP_ENABLED, BB_MCP_URL, DOCKER_RUNNER_URL, TOOL_SERVERS } from '../llm-config.js';
+import { configureNineRouter, isTruthyEnv, LLM_CONFIG, NEMOCLAW_URL, BB_MCP_ENABLED, BB_MCP_URL, DOCKER_RUNNER_URL, TOOL_SERVERS } from '../llm-config.js';
 import { logStructured } from '../logger.js';
 import { ensureWorkspaceSandbox, isSandboxSeeded } from '../workspace-sandbox.js';
 import { DOCKER_CONTROL_ENABLED, PORT, WORKSPACE_ROOT } from './config.js';
@@ -64,6 +64,8 @@ export async function startServer({ app, dashboardAuth, principalAuth, authBoots
       bbMcpUrl: BB_MCP_URL,
       websocketPath: '/ws/events',
     });
+    configureNineRouter({ log: logStructured })
+      .catch((err) => logStructured('warn', 'ninerouter_check_failed', { error: err.message }));
     checkHttpService(`${DOCKER_RUNNER_URL}/models`, 3000)
       .then(() => logStructured('info', 'docker_runner_reachable', { url: DOCKER_RUNNER_URL }))
       .catch(() => logStructured('warn', 'docker_runner_unreachable', {

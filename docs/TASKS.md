@@ -13,7 +13,7 @@ Last Updated: 2026-11-23
 - [x] **Refresh the Obsidian motor-pool hub** — updated the overview with the Ollama-first setup and open latency/hardware follow-ups; avoided bulk sync over the user's modified stash working tree.
 - [x] **Isolate unit tests from persistent app data** — the runner uses per-test temp files and disables Postgres; the Compose test profile mounts only the coverage output directory.
 - [ ] **Wire `model-manifest.json` into model loading or retire it** — runtime currently pulls only `PRIMARY_LLM_MODEL`; the manifest's `enabled` list is not consumed.
-- [ ] **Integrate 9router after owner setup** — validate the endpoint and update motor-pool configuration once the owner finishes configuring 9router.
+- [x] **Integrate 9router after owner setup** — validate the endpoint and update motor-pool configuration once the owner finishes configuring 9router.
 
 ### P1 - High
 
