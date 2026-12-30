@@ -22,6 +22,8 @@ export async function resolveEndpointUrl(endpoint) {
     return resolved.url;
   }
   const config = LLM_CONFIG[endpoint];
+  // A turned-off endpoint must not fall through to the primary URL below.
+  if (config?.disabled) throw new Error(`Endpoint "${config.name}" is unavailable: its URL was refused`);
   const url = (config?.url || LLM_CONFIG.primary.url).replace(/\/$/, '');
   // openai-style agents call ${llmUrl}/chat/completions; ensure /v1 is in path
   if (config?.apiStyle === 'openai' && !url.includes('/v1')) {

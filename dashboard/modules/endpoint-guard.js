@@ -5,7 +5,7 @@
  * - Cloud-metadata, link-local and other non-routable addresses are refused.
  * - Private / LAN ranges (RFC1918, CGNAT, ULA) are refused unless the operator
  *   lists them in DASHBOARD_ENDPOINT_ALLOW_HOSTS (comma-separated host[:port]
- *   or CIDR entries). The variable is read once at startup.
+ *   or CIDR entries). The variable is read once, at first use.
  * - Hostnames are resolved first and every returned address is checked; the
  *   connection is then made to the checked address (see fetchPinned) so a
  *   second DNS answer cannot change the destination.
@@ -152,9 +152,14 @@ export function parseAllowList(raw, onDrop = () => {}) {
   return list;
 }
 
-// Read once at startup.
-const ENV_ALLOW_LIST = parseAllowList(process.env.DASHBOARD_ENDPOINT_ALLOW_HOSTS,
-  (item) => console.warn(`[endpoint-guard] ignoring invalid DASHBOARD_ENDPOINT_ALLOW_HOSTS entry: ${item}`));
+// Read once, at first use: reading at import time would miss values that
+// dotenv loads after this module has been imported.
+let envList;
+function envAllowList() {
+  envList ??= parseAllowList(process.env.DASHBOARD_ENDPOINT_ALLOW_HOSTS,
+    (item) => console.warn(`[endpoint-guard] ignoring invalid DASHBOARD_ENDPOINT_ALLOW_HOSTS entry: ${item}`));
+  return envList;
+}
 
 function isAllowlisted(allowList, hostname, port, addr) {
   const portOk = (p) => p === null || p === port;
@@ -182,7 +187,7 @@ function raceAbort(promise, signal) {
  * Validate an endpoint URL and resolve its host.
  * @returns {Promise<{error: string}|{error: null, hostname, port, address, family}>}
  */
-export async function resolveEndpointTarget(url, { lookup = defaultLookup, allowList = ENV_ALLOW_LIST, signal } = {}) {
+export async function resolveEndpointTarget(url, { lookup = defaultLookup, allowList = envAllowList(), signal } = {}) {
   let parsed;
   try { parsed = new URL(url); } catch { return { error: 'Invalid URL' }; }
   if (!['http:', 'https:'].includes(parsed.protocol)) return { error: 'URL must use http or https' };
@@ -280,4 +285,52 @@ export async function fetchPinned(url, target, { headers = {}, signal } = {}) {
     }
   }
   throw lastError;
+}
+
+// ---- operator-configured 9router -------------------------------------------
+
+/**
+ * Check the 9router endpoint set through NINEROUTER_URL. Off when no API key is
+ * set. The API key is only sent to an address that passed the guard.
+ *
+ * status:
+ *   off             no API key, nothing checked
+ *   ok              URL allowed and the model list answered (see modelAvailable)
+ *   unreachable     URL allowed, but no usable model list
+ *   unresolved      host does not resolve (yet)
+ *   not_allowlisted private address that DASHBOARD_ENDPOINT_ALLOW_HOSTS does not list
+ *   refused         invalid URL, or a metadata/link-local/non-routable address
+ *   insecure        plain http to a public host; the key is not sent
+ */
+export async function validateNineRouter({ url, apiKey, model }, { lookup, allowList = envAllowList(), signal } = {}) {
+  if (!String(apiKey || '').trim()) return { status: 'off' };
+  const opts = { signal, ...(lookup && { lookup }) };
+  const target = await resolveEndpointTarget(url, { ...opts, allowList });
+  if (target.error === 'URL host could not be resolved') return { status: 'unresolved', error: target.error };
+  if (target.error) {
+    // Would listing this one host:port be enough? Then only the allowlist is missing.
+    let entry = null;
+    try {
+      const u = new URL(url);
+      entry = `${u.hostname}:${u.port || (u.protocol === 'https:' ? 443 : 80)}`;
+    } catch { /* invalid URL: refused below */ }
+    const listed = entry && await resolveEndpointTarget(url, { ...opts, allowList: parseAllowList(entry) });
+    if (listed && !listed.error) return { status: 'not_allowlisted', error: target.error, allowEntry: entry };
+    // A failed second lookup says nothing about the URL.
+    if (listed?.error === 'URL host could not be resolved') return { status: 'unresolved', error: listed.error };
+    return { status: 'refused', error: target.error };
+  }
+  if (new URL(url).protocol === 'http:' && target.addresses.some(a => classifyAddress(a.address) === 'public')) {
+    return { status: 'insecure' };
+  }
+  const base = url.replace(/\/+$/, '');
+  try {
+    const res = await fetchPinned(`${base}${base.endsWith('/v1') ? '' : '/v1'}/models`, target,
+      { headers: { Authorization: `Bearer ${apiKey}` }, signal });
+    if (!res.ok) return { status: 'unreachable', error: `HTTP ${res.status}` };
+    const models = ((await res.json())?.data || []).map(m => m?.id).filter(Boolean);
+    return { status: 'ok', models, modelAvailable: models.includes(model) };
+  } catch (err) {
+    return { status: 'unreachable', error: err.message };
+  }
 }
