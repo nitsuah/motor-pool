@@ -11,7 +11,7 @@ RUN apt-get update \
     && mkdir -p /repos /work /runs \
     && chmod 700 /repos /runs
 WORKDIR /app
-COPY agent.mjs runner.mjs workspace.mjs package.json ./
+COPY agent.mjs proc.mjs router.mjs runner.mjs sidecar.mjs workspace.mjs package.json ./
 
 # ---- test stage ----
 FROM base AS test
@@ -23,5 +23,6 @@ CMD ["node", "--test"]
 FROM base AS prod
 RUN npm install -g @anthropic-ai/claude-code@2.1.358
 COPY --from=docker:27-cli /usr/local/bin/docker /usr/local/bin/docker
+COPY --from=docker:27-cli /usr/local/libexec/docker/cli-plugins/docker-compose /usr/local/libexec/docker/cli-plugins/docker-compose
 USER node
 CMD ["node", "runner.mjs"]

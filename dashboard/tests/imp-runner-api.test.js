@@ -78,6 +78,8 @@ try {
   assert.equal((await call(owner, `/api/imps/${id}/release`)).status, 200);
   const third = await claim(runnerA);
   assert.equal(third.attempts, second.attempts + 1);
+  await stale(runnerA, id, first.attempts); // same runner, older attempt
+  assert.equal((await row(id)).status, 'claimed');
 
   // Owner hold and cancel both take the claim away from the runner.
   assert.equal((await call(owner, `/api/imps/${id}/hold`)).status, 200);

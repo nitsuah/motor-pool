@@ -3,7 +3,10 @@
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { agentEnv, claudeArgs, killAgentProcesses, runAgent } from './agent.mjs';
+import { agentEnv, claudeArgs, runAgent } from './agent.mjs';
+import { killAgentProcesses } from './proc.mjs';
+import { plaintextToPublic } from './router.mjs';
+import { cleanSidecar } from './sidecar.mjs';
 import { collectBranch, HoldError, parseRepos, prepareWorktree, removeWorktree } from './workspace.mjs';
 
 const num = (value, fallback) => (Number(value) > 0 ? Number(value) : fallback);
@@ -22,6 +25,8 @@ export function loadConfig(env = process.env) {
     repos: parseRepos(env.IMP_REPOS),
     apiKey: String(env.NINEROUTER_API_KEY || '').trim(),
     command: 'claude',
+    routerUrl: router,
+    dockerCommand: env.DOCKER_HOST ? 'docker' : null,
     agentUid: 10001, // the `agent` user in the Dockerfile
     agentGid: 10001,
     args: claudeArgs({ model: env.IMP_MODEL || env.NINEROUTER_MODEL || 'MAX', maxCostUsd: num(env.IMP_MAX_COST_USD, 5) }),
@@ -63,6 +68,26 @@ export async function runJob({ job, leaseSeconds, config, api, log, shutdown }) 
     else if (res?.status === 409 || Date.now() >= leaseEnds) lost.abort();
   }, config.heartbeatMs);
 
+  const signal = AbortSignal.any([lost.signal, shutdown]);
+  const cleanUp = async () => {
+    await killAgentProcesses(agent);
+    await cleanSidecar(config.dockerCommand).catch((err) => log('warn', 'sidecar_cleanup_failed', { jobId: job.id, error: err.message }));
+  };
+  // The result of a finished run is kept and resent while the claim can still be
+  // live: running the agent again would repeat the work and its cost.
+  const complete = async (result) => {
+    for (;;) {
+      const res = await api(`/jobs/${job.id}/complete`, { attempt, result }).catch(() => null);
+      if (res?.status === 200) return 'completed';
+      const refused = res && res.status >= 400 && res.status < 500 && res.status !== 429;
+      if (refused || lost.signal.aborted || shutdown.aborted || Date.now() >= leaseEnds) {
+        log('warn', 'completion_not_delivered', { jobId: job.id, status: res?.status, branch: result.branch, headSha: result.headSha });
+        return 'lost';
+      }
+      await sleep(config.retryMs ?? 5000, signal);
+    }
+  };
+
   const report = async (action, body) => {
     const res = await api(`/jobs/${job.id}/${action}`, { attempt, ...body });
     if (res.status !== 200) log('warn', 'report_refused', { jobId: job.id, action, status: res.status });
@@ -74,7 +99,11 @@ export async function runJob({ job, leaseSeconds, config, api, log, shutdown }) 
   try {
     const brief = job.payload?.brief;
     if (typeof brief !== 'string' || !brief.trim()) throw new HoldError('payload.brief is required');
-    tree = await prepareWorktree({ repos: config.repos, reposDir: config.reposDir, workDir: config.workDir, job, agent });
+    if (await plaintextToPublic(config.routerUrl, config.lookup)) {
+      throw new HoldError('NINEROUTER_URL is plain http to a public host; the API key is not sent. Use https.');
+    }
+    await cleanUp(); // leftovers of a run that did not get to its own cleanup
+    tree = await prepareWorktree({ repos: config.repos, reposDir: config.reposDir, workDir: config.workDir, job, agent, signal });
     await mkdir(config.runsDir, { recursive: true, mode: 0o700 });
     const run = await runAgent({
       command: config.command, args: config.args, cwd: tree.dir, input: brief, agent,
@@ -84,27 +113,28 @@ export async function runJob({ job, leaseSeconds, config, api, log, shutdown }) 
         GIT_COMMITTER_NAME: '9router imp', GIT_COMMITTER_EMAIL: 'noreply@anthropic.com',
       },
       logFile: join(config.runsDir, `${job.id}-${attempt}.jsonl`),
-      timeoutMs: config.timeoutMs, signal: AbortSignal.any([lost.signal, shutdown]),
+      timeoutMs: config.timeoutMs, signal,
     });
     await killAgentProcesses(agent); // nothing of this job runs while its commits are read
     if (lost.signal.aborted) return 'lost';
     if (run.stopped === 'aborted') { await report('fail', { error: 'runner shut down' }); return 'failed'; }
     if (run.stopped === 'timeout') { await report('fail', { error: 'time limit reached' }); return 'failed'; }
     if (run.code !== 0) { await report('fail', { error: `agent exited with code ${run.code}: ${run.summary}` }); return 'failed'; }
-    const { headSha, commits } = await collectBranch(tree, { reposDir: config.reposDir, agent });
+    const { headSha, commits } = await collectBranch(tree, { reposDir: config.reposDir, agent, signal });
     const result = {
       outcome: commits ? 'branch_ready' : 'no_change', branch: tree.branch, baseSha: tree.baseSha,
       headSha, commits, summary: run.summary, costUsd: run.costUsd,
     };
-    return (await report('complete', { result })) === 200 ? 'completed' : 'lost';
+    return await complete(result);
   } catch (err) {
     if (lost.signal.aborted) return 'lost';
+    if (shutdown.aborted) { await report('fail', { error: 'runner shut down' }); return 'failed'; }
     const hold = err instanceof HoldError;
     await report(hold ? 'hold' : 'fail', hold ? { reason: err.message } : { error: err.message });
     return hold ? 'held' : 'failed';
   } finally {
     clearInterval(beat);
-    await killAgentProcesses(agent);
+    await cleanUp();
     if (tree) await removeWorktree(tree).catch((err) => log('warn', 'cleanup_failed', { jobId: job.id, error: err.message }));
   }
 }

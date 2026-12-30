@@ -5,16 +5,14 @@
 // The boundary: the runner never runs git with a config the agent can write.
 // Git in the agent's clone runs as the agent, and commits cross over as a bundle,
 // which is plain data.
-import { execFile, spawn } from 'node:child_process';
-import { createWriteStream, existsSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import { promisify } from 'node:util';
+import { run } from './proc.mjs';
 
-const exec = promisify(execFile);
 // Runner-side git: only for the mirror, and for a clone before the agent gets it.
-export const git = async (cwd, ...args) =>
-  (await exec('git', ['-c', 'core.hooksPath=/dev/null', ...args], { cwd, maxBuffer: 10 * 1024 * 1024 })).stdout.trim();
+const gitWith = (options) => (cwd, ...args) => run('git', ['-c', 'core.hooksPath=/dev/null', ...args], { cwd, ...options });
+export const git = gitWith({});
 
 /** A problem an operator has to fix; the job is held instead of burning an attempt. */
 export class HoldError extends Error {}
@@ -33,7 +31,8 @@ export function parseRepos(raw) {
   return repos;
 }
 
-export async function prepareWorktree({ repos, reposDir, workDir, job, agent }) {
+export async function prepareWorktree({ repos, reposDir, workDir, job, agent, signal, timeoutMs }) {
+  const git = gitWith({ signal, timeoutMs });
   const { repo, baseBranch = 'main' } = job.payload ?? {};
   const url = repos.get(repo);
   if (!url) throw new HoldError(`repo "${repo}" is not listed in IMP_REPOS`);
@@ -60,35 +59,23 @@ export async function prepareWorktree({ repos, reposDir, workDir, job, agent }) 
   await git(undefined, 'clone', '--no-checkout', '--no-hardlinks', '--', mirror, dir);
   await git(dir, 'fetch', '--no-tags', 'origin', `refs/remotes/origin/${baseBranch}`);
   await git(dir, 'checkout', '-q', '-B', branch, baseSha);
-  if (agent) await exec('chown', ['-R', `${agent.uid}:${agent.gid}`, dir, home]);
+  if (agent) await run('chown', ['-R', `${agent.uid}:${agent.gid}`, dir, home], { signal, timeoutMs });
   return { mirror, jobDir, dir, home, branch, baseSha };
 }
 
-function bundle({ dir, home, branch, baseSha }, agent, file) {
-  return new Promise((resolve, reject) => {
-    const child = spawn('git', ['bundle', 'create', '-', `${baseSha}..refs/heads/${branch}`], {
-      cwd: dir, env: { PATH: process.env.PATH, HOME: home }, stdio: ['ignore', 'pipe', 'ignore'], timeout: 120_000, ...agent,
-    });
-    const out = createWriteStream(file, { mode: 0o600 });
-    out.on('error', reject);
-    child.on('error', reject);
-    child.stdout.pipe(out);
-    child.on('close', (code) => out.end(() => (code === 0 ? resolve() : reject(new Error(`git bundle failed (${code})`)))));
-  });
-}
-
 /** Bring the job branch back into the mirror and report what is on it. */
-export async function collectBranch(tree, { reposDir, agent }) {
+export async function collectBranch(tree, { reposDir, agent, signal, timeoutMs }) {
   const { mirror, dir, home, branch, baseSha } = tree;
+  const git = gitWith({ signal, timeoutMs });
   const ref = `refs/heads/${branch}`;
-  const { stdout } = await exec('git', ['rev-parse', '--verify', ref],
-    { cwd: dir, env: { PATH: process.env.PATH, HOME: home }, ...agent });
+  const inClone = { cwd: dir, env: { PATH: process.env.PATH, HOME: home }, signal, timeoutMs, agent };
+  const agentHead = await run('git', ['rev-parse', '--verify', ref], inClone);
   await git(mirror, 'update-ref', ref, baseSha);
-  if (stdout.trim() !== baseSha) {
+  if (agentHead !== baseSha) {
     const scratch = await mkdtemp(join(reposDir, '.bundle-'));
     try {
       const file = join(scratch, 'job.bundle');
-      await bundle(tree, agent, file);
+      await run('git', ['bundle', 'create', '-', `${baseSha}..${ref}`], { ...inClone, file });
       await git(mirror, '-c', 'transfer.fsckObjects=true', 'fetch', '--no-tags', file, `+${ref}:${ref}`);
     } finally {
       await rm(scratch, { recursive: true, force: true });

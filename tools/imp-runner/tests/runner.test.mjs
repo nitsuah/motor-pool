@@ -6,6 +6,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { agentEnv } from '../agent.mjs';
+import { plaintextToPublic } from '../router.mjs';
+import { cleanSidecar } from '../sidecar.mjs';
 import { loadConfig, runJob } from '../runner.mjs';
 import { parseRepos } from '../workspace.mjs';
 
@@ -22,14 +24,14 @@ git('add', '.');
 git('-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-qm', 'init');
 
 let n = 0;
-async function run(script, { payload = { repo: 'demo', brief: 'do it' }, respond, timeoutMs = 20_000, shutdown = new AbortController().signal } = {}) {
+async function run(script, { payload = { repo: 'demo', brief: 'do it' }, respond, timeoutMs = 20_000, shutdown = new AbortController().signal, repos = [], ...extra } = {}) {
   const calls = [];
   const job = { id: `imp-${++n}`, attempts: 2, payload };
   const config = {
-    repos: new Map([['demo', source]]), command: process.execPath, args: ['-e', script],
+    repos: new Map([['demo', source], ...repos]), command: process.execPath, args: ['-e', script],
     ...(SEPARATE && { agentUid: 10001, agentGid: 10001 }),
     env: { PATH: process.env.PATH, HOME: root }, timeoutMs, heartbeatMs: 50,
-    reposDir: join(root, 'repos'), workDir: join(root, 'work'), runsDir: join(root, 'runs'),
+    reposDir: join(root, 'repos'), workDir: join(root, 'work'), runsDir: join(root, 'runs'), ...extra,
   };
   const api = async (path, body) => {
     calls.push({ action: path.split('/').pop(), ...body });
@@ -159,4 +161,63 @@ test('NINEROUTER_URL works with or without /v1', () => {
   for (const url of ['http://r:20128', 'http://r:20128/', 'http://r:20128/v1', 'http://r:20128/v1/']) {
     assert.equal(loadConfig({ NINEROUTER_URL: url }).env.ANTHROPIC_BASE_URL, 'http://r:20128', url);
   }
+});
+
+test('a finished run is resent, not rerun, when reporting it fails', async () => {
+  let tries = 0;
+  const { outcome, calls } = await run(COMMIT, {
+    respond: (path) => (path.endsWith('complete') && ++tries < 3 ? 503 : 200), retryMs: 10,
+  });
+  assert.equal(outcome, 'completed');
+  assert.deepEqual(calls.filter(c => c.action !== 'heartbeat').map(c => c.action), ['complete', 'complete', 'complete']);
+});
+
+test('a refused completion is not retried', async () => {
+  const { outcome, calls } = await run(COMMIT, { respond: (path) => (path.endsWith('complete') ? 409 : 200), retryMs: 10 });
+  assert.equal(outcome, 'lost');
+  assert.equal(calls.filter(c => c.action === 'complete').length, 1);
+});
+
+test('a descendant holding the output pipe does not stall the run', { skip: !SEPARATE && 'needs the agent uid' }, async () => {
+  const script = `require('node:child_process').spawn('sleep', ['60'], { detached: true, stdio: 'inherit' }).unref();`;
+  assert.equal((await run(script)).final.result.outcome, 'no_change');
+});
+
+test('preparing the clone stops when the claim is lost', async () => {
+  // A git URL whose server never answers.
+  const { createServer } = await import('node:net');
+  const sockets = [];
+  const server = createServer((socket) => sockets.push(socket));
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  try {
+    const { outcome } = await run(COMMIT, {
+      payload: { repo: 'slow', brief: 'x' }, repos: [['slow', `git://127.0.0.1:${server.address().port}/x`]],
+      respond: (path) => (path.endsWith('heartbeat') ? 409 : 200),
+    });
+    assert.equal(outcome, 'lost');
+  } finally {
+    sockets.forEach(socket => socket.destroy());
+    server.close();
+  }
+});
+
+test('the API key is not sent over plain http to a public host', async () => {
+  const at = (address) => async () => [{ address, family: address.includes(':') ? 6 : 4 }];
+  assert.equal(await plaintextToPublic('http://router.example', at('93.184.216.34')), true);
+  assert.equal(await plaintextToPublic('https://router.example', at('93.184.216.34')), false);
+  for (const address of ['127.0.0.1', '10.1.2.3', '172.17.0.1', '192.168.1.2', '::1', 'fd00::1']) {
+    assert.equal(await plaintextToPublic('http://host.docker.internal:20128', at(address)), false, address);
+  }
+  const { outcome, final } = await run(COMMIT, { routerUrl: 'http://router.example', lookup: at('93.184.216.34') });
+  assert.equal(outcome, 'held');
+  assert.match(final.reason, /plain http/);
+});
+
+test('containers, volumes and networks left in the sidecar are removed', async () => {
+  const log = join(root, 'docker.log');
+  const fake = join(root, 'docker');
+  writeFileSync(fake, `#!/bin/sh\necho "$@" >> ${log}\n[ "$1" = ps ] && echo abc123\nexit 0\n`, { mode: 0o755 });
+  await cleanSidecar(fake);
+  assert.deepEqual(readFileSync(log, 'utf8').trim().split('\n'),
+    ['ps -aq', 'rm -f -v abc123', 'volume prune -af', 'network prune -f']);
 });

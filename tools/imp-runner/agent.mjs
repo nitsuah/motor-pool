@@ -1,8 +1,9 @@
 // Runs the headless agent in a clone, under its own uid so it cannot read the
 // runner's memory or environment or signal it, with a scrubbed environment, a
 // wall-clock limit and an abort signal (lost claim or shutdown).
-import { execFile, spawn } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { createWriteStream } from 'node:fs';
+import { killAgentProcesses } from './proc.mjs';
 import { HoldError } from './workspace.mjs';
 
 export const DEFAULT_TOOLS = [
@@ -26,16 +27,6 @@ export function agentEnv(env) {
   return out;
 }
 
-/**
- * SIGKILL every process of the agent uid, including ones that left the process
- * group. `kill -1` hits all the caller may signal, so it only ever runs as a
- * non-root uid other than our own.
- */
-export function killAgentProcesses(agent) {
-  if (!agent || !(agent.uid > 0) || agent.uid === process.getuid()) return Promise.resolve();
-  return new Promise((resolve) => execFile('/bin/sh', ['-c', 'kill -s KILL -- -1'], agent, () => resolve()));
-}
-
 export function runAgent({ command, args, cwd, env, input, logFile, timeoutMs, signal, agent, killGraceMs = 10_000 }) {
   return new Promise((resolve, reject) => {
     // Its own process group, so a kill also reaches the tools it started.
@@ -51,7 +42,7 @@ export function runAgent({ command, args, cwd, env, input, logFile, timeoutMs, s
       if (stopped) return;
       stopped = why;
       killGroup('SIGTERM');
-      killTimer = setTimeout(() => killGroup('SIGKILL'), killGraceMs);
+      killTimer = setTimeout(() => { killGroup('SIGKILL'); void killAgentProcesses(agent); }, killGraceMs);
     };
     const timer = setTimeout(() => stop('timeout'), timeoutMs);
     const onAbort = () => stop('aborted');
@@ -77,8 +68,10 @@ export function runAgent({ command, args, cwd, env, input, logFile, timeoutMs, s
       done();
       reject(err.code === 'ENOENT' ? new HoldError(`agent command "${command}" is not installed`) : err);
     });
+    // Kill what the agent left running as soon as it exits: a descendant that holds
+    // an output pipe would otherwise keep `close` from ever firing.
+    child.on('exit', () => { killGroup('SIGKILL'); void killAgentProcesses(agent); });
     child.on('close', (code) => {
-      killGroup('SIGKILL'); // anything the agent left running
       done();
       let result = null;
       try { result = JSON.parse((pending.trim() || last)); } catch { /* not stream-json */ }
