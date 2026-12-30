@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Custom-model endpoint: llama.cpp server (CPU) replaces OpenLLM behind the `openllm` endpoint and `llm_openllm` service, still opt-in. `OPENLLM_MODEL` now takes a GGUF repo; models are cached in the `llamacpp_data` volume. The system panel now lists the endpoint under its service (#459).
 - 9router: with `NINEROUTER_API_KEY` set, the dashboard checks `NINEROUTER_URL` through the endpoint guard at startup and logs whether `NINEROUTER_MODEL` is served; a metadata, link-local or invalid URL turns the endpoint off, and the key is not sent over plain http to a public host. A private address such as `host.docker.internal` needs a `DASHBOARD_ENDPOINT_ALLOW_HOSTS` entry to be checked (chat works either way) (#457).
 - Containers: the dashboard, website, content-gen and openllm images run as uid 1000 instead of root; a one-shot `volume-init` service hands existing volumes over. Linux users of the Docker-control overlay must set `DOCKER_GID`. The website tool now writes to its `website_output` volume (it was writing to `/output`, outside it) (#432).
 - Dependencies: update `semver` in the root and dashboard lockfiles to clear the one `npm audit` advisory.

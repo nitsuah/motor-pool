@@ -160,7 +160,7 @@ Default endpoints (minimal stack):
 Optional endpoints (require profile flags above):
 
 - [Jaeger UI](http://localhost:16686) — `--profile observability`
-- [OpenLLM API](http://localhost:8082) — `--profile openllm` (deferred — GPU-only catalog)
+- [llama.cpp API](http://localhost:8082) — `--profile openllm`
 
 ## What You Can Do In 2 Minutes
 
@@ -172,7 +172,7 @@ Optional endpoints (require profile flags above):
 
 ## Features
 
-- **Multi-model support**: local Ollama models, optional Docker Model Runner endpoints, and OpenLLM (opt-in)
+- **Multi-model support**: local Ollama models, optional Docker Model Runner endpoints, and a llama.cpp custom-model endpoint (opt-in)
 - **Agent sessions**: persistent session management with full message history
 - **Safety controls**: dashboard input classification, prompt handling, output filtering, and experience-level tool restrictions; NemoClaw remains a deferred optional sandbox profile
 - **Experience modes**: server-enforced endpoint and safety rules per experience
@@ -244,20 +244,20 @@ Docker Desktop's built-in model runner is also wired up as an endpoint (`docker_
 1. Docker Desktop → Settings → Features in development → **Enable Docker Model Runner** + **Host-side TCP support**
 2. Select "Docker Runner" in the dashboard sidebar
 
-### OpenLLM (optional)
+### llama.cpp custom-model endpoint (optional)
 
-[OpenLLM](https://github.com/bentoml/OpenLLM) is a second OpenAI-compatible endpoint (`openllm`) for running custom or fine-tuned HuggingFace models that don't fit Ollama's Modelfile pattern — it runs alongside Ollama, not instead of it. It's opt-in and gated behind the `openllm` compose profile so it never starts by default. To enable it:
+[llama.cpp server](https://github.com/ggml-org/llama.cpp) is a second OpenAI-compatible endpoint (endpoint key `openllm`, kept from the OpenLLM service it replaces) for any GGUF model, on CPU. It runs alongside Ollama and never starts by default. To enable it:
 
-1. Set `OPENLLM_MODEL` to a HuggingFace model repo id (e.g. `HuggingFaceTB/SmolLM2-1.7B-Instruct`) and `OPENLLM_ENABLED=true` in `.env`.
+1. In `.env`, set `OPENLLM_ENABLED=true` and `OPENLLM_MODEL` to a HuggingFace GGUF repo, optionally with a quantization (e.g. `bartowski/SmolLM2-135M-Instruct-GGUF:Q4_K_M`).
 2. Start the service:
 
    ```powershell
    docker compose --env-file .env -f config/docker-compose.yml --profile openllm up -d llm_openllm
    ```
 
-3. Select "OpenLLM" in the dashboard sidebar (Developer or Research experience).
+3. Wait for the model to download and load, then select "llama.cpp" in the dashboard sidebar (Developer or Research experience).
 
-The container serves on port `3000` internally (`http://localhost:8082` on the host) and caches model weights in the `openllm_data` volume.
+The container serves on port `3000` internally (`http://localhost:8082` on the host) and caches model weights in the `llamacpp_data` volume. An old `openllm_data` volume is no longer used and can be removed.
 
 ### Tool experiences: Content Studio & Website Agent (optional)
 
@@ -469,9 +469,9 @@ always keeps shell execution off.
 - `AGENT_BOARD_ENABLE_DOCKER_CONTROL` — Set `true` to enable service action API endpoints.
 - `DOCKER_COMPOSE_FILE` — Optional compose-file override for service actions.
 - `DOCKER_PROJECT_DIR` — Optional compose project-directory override for service actions.
-- `OPENLLM_ENABLED` — Set `true` to mark the OpenLLM endpoint as controllable from the system panel.
-- `OPENLLM_MODEL` — HuggingFace model repo id served by the `llm_openllm` container.
-- `OPENLLM_URL` — Override the OpenLLM endpoint URL (default `http://llm_openllm:3000`).
+- `OPENLLM_ENABLED` — Set `true` to mark the llama.cpp endpoint as controllable from the system panel.
+- `OPENLLM_MODEL` — HuggingFace GGUF repo served by the `llm_openllm` (llama.cpp) container.
+- `OPENLLM_URL` — Override the llama.cpp endpoint URL (default `http://llm_openllm:3000`).
 - `TOOL_CONTENT_GEN_URL` — Override the content-gen tool server URL (default `http://tool-content-gen:3200`).
 - `TOOL_WEBSITE_URL` — Override the website tool server URL (default `http://tool-website:3201`).
 - `TOOL_CALL_TIMEOUT_MS` — Budget for MCP tool calls (default 660000; video generation is slow).

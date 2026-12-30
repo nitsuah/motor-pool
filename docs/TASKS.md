@@ -66,10 +66,7 @@ and `ROADMAP.md` 2027 Q1 for the condensed record._
   - Context: `nemoclaw:latest` crash-loops due to CRLF line endings in entrypoint scripts (Windows build environment issue) and a stale compose command vs. current upstream image layout. No Docker Hub fallback image exists.
   - Acceptance Criteria: container runs non-crash-looping on `9000:8080`; revisit if NemoClaw becomes relevant to a specific use case.
 
-- [ ] **[Deferred] OpenLLM / replacement custom-model endpoint** — deprioritized; Ollama + tools/ endpoints cover current needs.
-  - Priority: P3
-  - Context: `openllm` 0.6.30 dropped arbitrary HuggingFace repo id support; catalog-only GPU-sized serving is incompatible with the local CPU-friendly workflow. `OPENLLM_ENABLED=false` remains the default.
-  - Acceptance Criteria: revisit if a lightweight CPU-compatible serving stack (llama.cpp server, text-generation-inference) becomes the right fit.
+- [x] **OpenLLM / replacement custom-model endpoint** — llama.cpp server, CPU, behind the `openllm` endpoint (#459).
 
 - [ ] **[2027-Q1]** Validate cross-agent event bus behavior.
   - Priority: P3

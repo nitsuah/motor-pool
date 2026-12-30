@@ -60,7 +60,7 @@ export function createDockerRouter({
       },
       {
         name: 'llm_openllm',
-        label: 'OpenLLM',
+        label: 'llama.cpp',
         url: `${LLM_CONFIG.openllm.url}/v1/models`,
         ports: '8082:3000',
         backendType: 'openllm-container',
@@ -284,7 +284,7 @@ export function createDockerRouter({
    * - `primary` (Ollama): streams progress from `/api/pull` via the event bus.
    * - `docker_runner`/`glm_flash` (Docker Model Runner): runs `docker model pull`,
    *   gated by AGENT_BOARD_ENABLE_DOCKER_CONTROL (requires Docker CLI + socket).
-   * - `openllm`: not supported — its model is fixed at container build time.
+   * - `openllm`: not supported — llama.cpp loads OPENLLM_MODEL when the container starts.
    */
   router.post('/models/pull', async (req, res) => {
     const { endpoint, model } = req.body || {};

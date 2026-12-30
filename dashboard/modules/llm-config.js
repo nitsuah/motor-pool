@@ -63,7 +63,7 @@ export const LLM_CONFIG = {
   },
   openllm: {
     url: process.env.OPENLLM_URL || 'http://llm_openllm:3000',
-    name: 'OpenLLM (custom models)',
+    name: 'llama.cpp (custom models)',
     backendType: 'openllm-container',
     type: 'custom',
     apiStyle: 'openai',

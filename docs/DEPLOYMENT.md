@@ -53,7 +53,7 @@ docker exec ollama ollama list
 docker exec ollama ollama ps
 ```
 
-Docker Model Runner is an additional endpoint. Enable it in Docker Desktop, then select it in motor-pool; there is no `ACTIVE_LLM_BACKEND` selector in the current runtime. The OpenLLM endpoint is an optional, deferred profile.
+Docker Model Runner is an additional endpoint. Enable it in Docker Desktop, then select it in motor-pool; there is no `ACTIVE_LLM_BACKEND` selector in the current runtime. The llama.cpp custom-model endpoint is an optional profile (`openllm`).
 
 ### GPU access and profile selection
 
