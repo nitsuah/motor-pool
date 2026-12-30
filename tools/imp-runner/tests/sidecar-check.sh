@@ -43,5 +43,9 @@ inner volume create left >/dev/null
 inner rm -f -v $(inner ps -aq) >/dev/null
 inner volume prune -af >/dev/null
 inner network prune -f >/dev/null
-[ -z "$(inner ps -aq)$(inner volume ls -q)$(inner network ls -q -f name=left)" ]
+# Assigned one by one so that a failing command stops the script.
+containers=$(inner ps -aq)
+volumes=$(inner volume ls -q)
+networks=$(inner network ls -q -f name=left)
+[ -z "$containers$volumes$networks" ]
 echo 'imp-docker check passed'
