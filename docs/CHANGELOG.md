@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Dependencies: override `glob` to 15.0.20 (used by `c8` through `test-exclude`) to clear four moderate advisories.
+
 - Imps: `imp-docker` is now a rootless daemon in a container without `privileged`, so queuing an imp no longer gives root on the Docker host. The agent runs as uid 1000 to match it. Images pulled into the old `imp_docker_data` volume are not carried over (#470).
 - Imps: `imp-runner` and an `imp-docker` Docker-in-Docker sidecar under the opt-in `imps` compose profile. The runner claims queued jobs over `/api/runner` (role `runner`), runs headless Claude Code under its own uid in a per-job clone and reports the branch; it does not push. Jobs can be held and released (`/api/imps/:id/hold`, `/release`) (#418). A finished run is resent rather than rerun, git steps stop on cancellation and time out, the sidecar is emptied between jobs, and the API key is never sent over plain http to a public host.
 - Dependencies: update `minimatch` to clear a moderate npm audit advisory (GHSA-p9q2-3w37-w9wr).
